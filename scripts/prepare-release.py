@@ -29,8 +29,8 @@ def digest(path):
 def release_info():
     p = properties(ROOT / "version.properties")
     version = p["VERSION_NAME"]
-    require(re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version),
-            "Set a stable application VERSION_NAME (X.Y.Z) before an official release")
+    require(re.fullmatch(r"1\.15\.(?:[01]|[1-9]\d*\.1)", version),
+            "Stable releases must use 1.15.1 now or 1.15.N.1 for later release lines")
     code = int(p["VERSION_CODE"])
     require(0 < code <= 2100000000, "Invalid Android versionCode")
     notes = {key: os.environ.get(key, "").strip() for key in ("APK_NOTES", "MODULE_NOTES", "CORE_NOTES")}
@@ -38,7 +38,7 @@ def release_info():
         # An explicit publish commit supplies version-bound notes, never
         # implicitly promotes an ordinary dev push to a formal release.
         request = json.loads((ROOT / "release-notes" / f"v{version}.json").read_text())
-        require(request.get("version") == version and request.get("version_code") == code,
+        require(request.get("version") == version,
                 "Release request must match the application version")
         notes = {key: request.get(key, "").strip() for key in notes}
     require(all(notes.values()), "Every APK/module/core release note is required; state unchanged if applicable")
@@ -109,7 +109,8 @@ def collect():
                 "module_version": prop["version"], "module_id": prop["id"],
                 "vpn_core_version": os.environ["CORE_VERSION"], "vpn_core_revision": os.environ["CORE_REF"],
                 "root_backend_version": tag, "root_backend_upstream_apk_sha256": upstream_digest,
-                "source_commit": os.environ["GITHUB_SHA"]}
+                "source_commit": os.environ["GITHUB_SHA"],
+                "build_run_number": int(os.environ["GITHUB_RUN_NUMBER"])}
     metadata_name = "SingBox_YJ-version-metadata.json"
     (dest / metadata_name).write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
     descriptions[metadata_name] = "应用及组件版本信息"

@@ -16,7 +16,7 @@ class GitHubUpdateChecker : Closeable {
         private const val RELEASES_URL = "https://api.github.com/repos/YJ-Lazy/SingBox_YJ/releases"
         private const val WEB_REPO = "https://github.com/YJ-Lazy/SingBox_YJ"
         private const val METADATA_FILENAME = "SingBox_YJ-version-metadata.json"
-        private val APP_RELEASE_TAG = Regex("""v\d+\.\d+\.\d+""")
+        private val APP_RELEASE_TAG = Regex("""v\d+\.\d+\.\d+(?:\.\d+)?""")
     }
 
     private val client = Libbox.newHTTPClient().apply {
@@ -37,13 +37,18 @@ class GitHubUpdateChecker : Closeable {
             request.setHeader("Authorization", "Bearer $token")
         }
         request.setUserAgent(HTTPClient.userAgent)
+        val installed = parseVersion(BuildConfig.VERSION_NAME) ?: return null
         val releases = json.decodeFromString<List<GitHubRelease>>(request.execute().content.unwrap)
         val release = releases.filter {
             !it.draft && !it.prerelease && APP_RELEASE_TAG.matches(it.tagName) &&
-                Libbox.compareSemver(it.version, BuildConfig.VERSION_NAME) &&
+                parseVersion(it.version)?.let { candidate -> compareVersion(candidate, installed) > 0 } == true &&
                 it.asset(METADATA_FILENAME) != null && it.apkAsset() != null
         }.reduceOrNull { best, candidate ->
-            if (Libbox.compareSemver(candidate.version, best.version)) candidate else best
+            if (compareVersion(requireNotNull(parseVersion(candidate.version)), requireNotNull(parseVersion(best.version))) > 0) {
+                candidate
+            } else {
+                best
+            }
         } ?: return null
         val apk = release.apkAsset() ?: return null
         val metadata = downloadMetadata(release.asset(METADATA_FILENAME) ?: return null)
@@ -59,6 +64,20 @@ class GitHubUpdateChecker : Closeable {
             isPrerelease = false,
             fileSize = apk.size,
         )
+    }
+
+    private fun parseVersion(value: String): List<Int>? {
+        val parts = value.split('.')
+        if (parts.size !in 3..4) return null
+        return (0..3).map { index -> parts.getOrNull(index)?.let { it.toIntOrNull() ?: return null } ?: 0 }
+    }
+
+    private fun compareVersion(left: List<Int>, right: List<Int>): Int {
+        for (index in 0..3) {
+            val cmp = left[index].compareTo(right[index])
+            if (cmp != 0) return cmp
+        }
+        return 0
     }
 
     private fun GitHubRelease.asset(filename: String): GitHubAsset? = assets.firstOrNull {
