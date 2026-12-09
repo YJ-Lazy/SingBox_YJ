@@ -93,6 +93,8 @@ fun ServiceSettingsScreen(
     val scope = rememberCoroutineScope()
     var isBatteryOptimizationIgnored by remember { mutableStateOf(false) }
     var allowBypass by remember { mutableStateOf(Settings.allowBypass) }
+    var rootTun by remember { mutableStateOf(Settings.rootTunEnabled) }
+    var changingRootTun by remember { mutableStateOf(false) }
     val notifyApplyChange = rememberApplyServiceChangeNotifier(serviceStatus)
     val requestBatteryOptimizationLauncher =
         rememberLauncherForActivityResult(
@@ -196,6 +198,43 @@ fun ServiceSettingsScreen(
                     }
                 }
             }
+        }
+
+        Text(
+            text = stringResource(R.string.yj_run_mode),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            ListItem(
+                headlineContent = { Text(stringResource(if (rootTun) R.string.yj_root_tun else R.string.yj_auto_mode)) },
+                supportingContent = { Text(stringResource(R.string.yj_root_tun_description)) },
+                trailingContent = {
+                    Switch(
+                        checked = rootTun,
+                        enabled = serviceStatus == Status.Stopped && !changingRootTun && Build.VERSION.SDK_INT >= 26,
+                        onCheckedChange = { enabled ->
+                            changingRootTun = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        Settings.rootTunEnabled = enabled
+                                        Settings.rebuildServiceMode()
+                                        Settings.dataStore.flush()
+                                    }
+                                    rootTun = enabled
+                                } finally {
+                                    changingRootTun = false
+                                }
+                            }
+                        },
+                    )
+                },
+            )
         }
 
         // VPN Section

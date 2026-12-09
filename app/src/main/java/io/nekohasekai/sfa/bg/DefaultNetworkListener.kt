@@ -28,6 +28,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import io.nekohasekai.sfa.Application
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -36,6 +37,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlinx.coroutines.channels.actor
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 object DefaultNetworkListener {
     private sealed class NetworkMessage {
@@ -63,15 +65,27 @@ object DefaultNetworkListener {
             for (message in channel) {
                 when (message) {
                     is NetworkMessage.Start -> {
-                        if (listeners.isEmpty()) register()
+                        if (listeners.isEmpty()) {
+                            fallback = false
+                            try {
+                                register()
+                            } catch (e: RuntimeException) {
+                                fallback = true
+                                Log.w("DefaultNetworkListener", "Network callback unavailable; using active network", e)
+                            }
+                        }
                         listeners[message.key] = message.listener
                         if (network != null) message.listener(network)
                     }
 
                     is NetworkMessage.Get -> {
-                        check(listeners.isNotEmpty()) { "Getting network without any listeners is not supported" }
+                        if (listeners.isEmpty()) {
+                            message.response.completeExceptionally(IllegalStateException("No default-network listener"))
+                            continue
+                        }
+                        pendingRequests.removeAll { it.response.isCompleted }
                         if (network == null) {
-                            pendingRequests += message
+                            if (!message.response.isCompleted) pendingRequests += message
                         } else {
                             message.response.complete(
                                 network,
@@ -86,6 +100,8 @@ object DefaultNetworkListener {
                             listeners.isEmpty()
                         ) {
                             network = null
+                            pendingRequests.forEach { it.response.cancel() }
+                            pendingRequests.clear()
                             unregister()
                         }
 
@@ -127,8 +143,14 @@ object DefaultNetworkListener {
             ?: error("missing default network") // failed to listen, return current if available
     } else {
         NetworkMessage.Get().run {
-            networkActor.send(this)
-            response.await()
+            try {
+                withTimeout(15_000) {
+                    networkActor.send(this@run)
+                    response.await()
+                }
+            } finally {
+                response.cancel()
+            }
         }
     }
 

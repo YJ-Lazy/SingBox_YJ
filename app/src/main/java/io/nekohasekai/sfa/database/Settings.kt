@@ -6,6 +6,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.bg.ProxyService
+import io.nekohasekai.sfa.bg.RootTunService
 import io.nekohasekai.sfa.bg.VPNService
 import io.nekohasekai.sfa.constant.Path
 import io.nekohasekai.sfa.constant.ServiceMode
@@ -39,6 +40,7 @@ object Settings {
     val dataStore = RoomPreferenceDataStore { instance.keyValuePairDao() }
     var selectedProfile by dataStore.long(SettingsKey.SELECTED_PROFILE) { -1L }
     var serviceMode by dataStore.string(SettingsKey.SERVICE_MODE) { ServiceMode.NORMAL }
+    var rootTunEnabled by dataStore.boolean(SettingsKey.ROOT_TUN_ENABLED) { false }
     var startedByUser by dataStore.boolean(SettingsKey.STARTED_BY_USER)
 
     var updateSource by dataStore.string(SettingsKey.UPDATE_SOURCE) { "github" }
@@ -137,6 +139,7 @@ object Settings {
 
     fun serviceClass(): Class<*> = when (serviceMode) {
         ServiceMode.VPN -> VPNService::class.java
+        ServiceMode.ROOT_TUN -> RootTunService::class.java
         else -> ProxyService::class.java
     }
 
@@ -148,6 +151,7 @@ object Settings {
     }
 
     suspend fun detectServiceMode(): String {
+        if (rootTunEnabled) return ServiceMode.ROOT_TUN
         try {
             if (needVPNService()) {
                 return ServiceMode.VPN

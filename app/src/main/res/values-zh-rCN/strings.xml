@@ -726,4 +726,8 @@
     <string name="taildrop_dismiss">关闭</string>
     <string name="taildrop_open_app">打开 sing-box</string>
     <string name="taildrop_notification_title">正在发送文件</string>
+    <string name="yj_run_mode">运行模式</string>
+    <string name="yj_auto_mode">自动 / VPN</string>
+    <string name="yj_root_tun">Root TUN（实验性）</string>
+    <string name="yj_root_tun_description">停止服务后切换。需要 Root 权限及启用 auto_route 的 TUN 配置，无需 LSPosed。当前仅接管本用户应用流量。</string>
 </resources>

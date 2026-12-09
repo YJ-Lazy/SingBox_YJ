@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.RemoteCallbackList
@@ -40,6 +41,10 @@ class RootServer : RootService() {
 
     private var tetheringCallback: Any? = null
     private var tetheringManager: Any? = null
+
+    private val rootTunLock = Any()
+    private var rootTunSession: RootTunSession? = null
+    private var rootTunDestroyed = false
 
     private val bridgeSessions = mutableSetOf<BridgeSessionBinder>()
     private val autoRedirectSessions = mutableSetOf<AutoRedirectSessionBinder>()
@@ -191,6 +196,25 @@ class RootServer : RootService() {
                 )
             }
             return RootShellSession(session)
+        }
+
+        override fun openRootTun(mtu: Int, addresses: Array<out String>?, routes: Array<out String>?, owner: IBinder?): IRootTunSession {
+            val uid = Binder.getCallingUid()
+            try {
+                return synchronized(rootTunLock) {
+                    check(!rootTunDestroyed) { "Root service destroyed" }
+                    check(rootTunSession == null) { "A Root TUN session is already active" }
+                    RootTunSession(uid, mtu, requireNotNull(addresses).toList(), requireNotNull(routes).toList(), requireNotNull(owner)) { closed ->
+                        synchronized(rootTunLock) {
+                            if (rootTunSession === closed) rootTunSession = null
+                        }
+                    }.also { rootTunSession = it }
+                }
+            } catch (e: Exception) {
+                throw IllegalStateException(e.message ?: e.toString())
+            } catch (e: LinkageError) {
+                throw IllegalStateException("Root TUN native helper unavailable: " + e.message)
+            }
         }
 
         override fun openBridge(
@@ -534,6 +558,11 @@ class RootServer : RootService() {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
+        val tun = synchronized(rootTunLock) {
+            rootTunDestroyed = true
+            rootTunSession
+        }
+        runCatching { tun?.close() }
         val sessions = synchronized(bridgeSessions) {
             val copied = bridgeSessions.toList()
             bridgeSessions.clear()

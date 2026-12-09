@@ -19,6 +19,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -44,14 +46,15 @@ object RootClient {
     private val connectionMutex = Mutex()
 
     suspend fun checkRootAvailable(): Boolean {
-        Shell.getCachedShell()?.close()
-        return suspendCancellableCoroutine { continuation ->
-            Shell.getShell { shell ->
-                val available = shell.isRoot
-                _rootAvailable.value = available
-                continuation.resume(available)
+        val available = withTimeoutOrNull(15_000) {
+            suspendCancellableCoroutine<Boolean> { continuation ->
+                Shell.getShell { shell ->
+                    if (continuation.isActive) continuation.resume(shell.isRoot)
+                }
             }
-        }
+        } ?: false
+        _rootAvailable.value = available
+        return available
     }
 
     val rootGranted: Boolean
@@ -64,11 +67,20 @@ object RootClient {
             throw IOException("permission denied")
         }
 
-        return withContext(Dispatchers.Main) {
+        return withTimeout(20_000) {
+            withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
                 val conn = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                        if (!continuation.isActive) {
+                            RootService.unbind(this)
+                            return
+                        }
                         val svc = IRootService.Stub.asInterface(binder)
+                        if (svc == null) {
+                            continuation.resumeWithException(IOException("Root service returned no binder"))
+                            return
+                        }
                         service = svc
                         connection = this
                         _serviceConnected.value = true
@@ -76,6 +88,7 @@ object RootClient {
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {
+                        if (continuation.isActive) continuation.resumeWithException(IOException("Root service disconnected"))
                         service = null
                         connection = null
                         _serviceConnected.value = false
@@ -98,19 +111,20 @@ object RootClient {
                             if (shell.isRoot) {
                                 shell.execTask(task)
                             } else {
-                                continuation.resumeWithException(
-                                    IOException("permission denied"),
-                                )
+                                if (continuation.isActive) continuation.resumeWithException(IOException("permission denied"))
                             }
                         } catch (e: Exception) {
-                            continuation.resumeWithException(e)
+                            if (continuation.isActive) continuation.resumeWithException(e)
                         }
                     }
                 }
 
                 continuation.invokeOnCancellation {
-                    RootService.unbind(conn)
+                    ContextCompat.getMainExecutor(Application.application).execute {
+                        runCatching { RootService.unbind(conn) }
+                    }
                 }
+            }
             }
         }
     }

@@ -44,11 +44,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class BoxService(private val service: Service, private val platformInterface: PlatformInterface) : CommandServerHandler {
+class BoxService(
+    private val service: Service,
+    private val platformInterface: PlatformInterface,
+    private val releaseTunResources: () -> Unit = {},
+) : CommandServerHandler {
     companion object {
         private const val PROFILE_UPDATE_INTERVAL = 15L * 60 * 1000 // 15 minutes in milliseconds
         private const val TAG = "BoxService"
@@ -77,7 +84,10 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     private val status = MutableLiveData(Status.Stopped)
     private val binder = ServiceBinder(status)
     private val notification = ServiceNotification(status, service)
-    private lateinit var commandServer: CommandServer
+    @Volatile private lateinit var commandServer: CommandServer
+    private val stopRequested = AtomicBoolean(false)
+    private var startupWatchdog: Job? = null
+    @Volatile private var startupStage = "initialization"
     private val idleModeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idleModeUpdates = Channel<Boolean>(Channel.UNLIMITED)
 
@@ -141,18 +151,30 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 return
             }
 
+            if (service is RootTunService && !Libbox.hasTunInbound(content)) {
+                stopAndAlert(Alert.CreateService, "Root TUN requires a profile with a TUN inbound")
+                return
+            }
+
             lastProfileName = profile.name
             withContext(Dispatchers.Main) {
                 notification.show(lastProfileName, R.string.status_starting)
             }
 
+            startupStage = "default network"
             DefaultNetworkMonitor.start()
+            if (stopRequested.get()) {
+                stopAndAlert(Alert.StartService, "Startup stopped")
+                return
+            }
 
+            startupStage = "start core / configuration"
+            Log.i(TAG, "Starting core with " + service.javaClass.simpleName)
             try {
                 commandServer.startOrReloadService(
                     content,
                     OverrideOptions().apply {
-                        autoRedirect = Settings.autoRedirect
+                        autoRedirect = service !is RootTunService && Settings.autoRedirect
                         if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
                             val appList = Settings.getEffectivePerAppProxyList()
                             if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
@@ -170,6 +192,11 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 return
             }
 
+            if (stopRequested.get()) {
+                stopAndAlert(Alert.StartService, "Startup stopped at $startupStage")
+                return
+            }
+            startupStage = "check Wi-Fi permission"
             if (commandServer.needWIFIState()) {
                 val wifiPermission =
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -183,14 +210,29 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 }
             }
 
-            status.postValue(Status.Started)
-            withContext(Dispatchers.Main) {
-                notification.show(lastProfileName, R.string.status_started)
+            startupWatchdog?.cancel()
+            val started = withContext(Dispatchers.Main) {
+                if (stopRequested.get()) false else {
+                    status.value = Status.Started
+                    notification.show(lastProfileName, R.string.status_started)
+                    true
+                }
             }
+            if (!started) {
+                stopAndAlert(Alert.StartService, "Startup stopped")
+                return
+            }
+            Log.i(TAG, "Core started")
             notification.start()
         } catch (e: Exception) {
-            stopAndAlert(Alert.StartService, e.message)
+            Log.e(TAG, "Startup failed at $startupStage", e)
+            stopAndAlert(Alert.StartService, "$startupStage: " + (e.message ?: e.javaClass.simpleName))
             return
+        } catch (e: LinkageError) {
+            Log.e(TAG, "Native startup failed", e)
+            stopAndAlert(Alert.StartService, e.message)
+        } finally {
+            startupWatchdog?.cancel()
         }
     }
 
@@ -203,6 +245,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             fileDescriptor = null
         }
         closeService()
+        runCatching { releaseTunResources() }.onFailure { Log.e(TAG, "Root TUN cleanup", it) }
     }
 
     override fun serviceReload() {
@@ -229,12 +272,16 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             stopAndAlert(Alert.EmptyConfiguration)
             return
         }
+        if (service is RootTunService && !Libbox.hasTunInbound(content)) {
+            stopAndAlert(Alert.CreateService, "Root TUN requires a profile with a TUN inbound")
+            return
+        }
         lastProfileName = profile.name
         try {
             commandServer.startOrReloadService(
                 content,
                 OverrideOptions().apply {
-                    autoRedirect = Settings.autoRedirect
+                    autoRedirect = service !is RootTunService && Settings.autoRedirect
                     if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
                         val appList = Settings.getEffectivePerAppProxyList()
                         if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
@@ -286,6 +333,10 @@ class BoxService(private val service: Service, private val platformInterface: Pl
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun stopService() {
+        if (status.value == Status.Starting) {
+            requestStartupStop()
+            return
+        }
         if (status.value != Status.Started) return
         status.value = Status.Stopping
         if (receiverRegistered) {
@@ -299,8 +350,9 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 pfd.close()
                 fileDescriptor = null
             }
-            DefaultNetworkMonitor.stop()
+            runCatching { DefaultNetworkMonitor.stop() }.onFailure { Log.w(TAG, "Stop network monitor", it) }
             closeService()
+            runCatching { releaseTunResources() }.onFailure { Log.e(TAG, "Root TUN cleanup", it) }
             commandServer.apply {
                 close()
 //                Seq.destroyRef(refnum)
@@ -317,26 +369,40 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     }
 
     private fun closeService() {
+        if (!::commandServer.isInitialized) return
         runCatching {
             commandServer.closeService()
         }.onFailure {
-            commandServer.setError("android: close service: ${it.message}")
+            Log.e(TAG, "Close core service", it)
+            runCatching { commandServer.setError("android: close service: ${it.message}") }
         }
     }
 
+    private fun requestStartupStop() {
+        if (!stopRequested.compareAndSet(false, true)) return
+        Log.w(TAG, "Interrupting startup at $startupStage")
+        status.value = Status.Stopping
+        // Upstream CloseService interrupts a starting instance. Do not destroy
+        // the command server or TUN FD concurrently with StartOrReloadService.
+        GlobalScope.launch(Dispatchers.IO) { closeService() }
+    }
+
     private suspend fun stopAndAlert(type: Alert, message: String? = null) {
-        Settings.startedByUser = false
-        Settings.dataStore.flush()
+        startupWatchdog?.cancel()
+        Log.w(TAG, "Stopping: $type at $startupStage: $message")
+        runCatching {
+            Settings.startedByUser = false
+            Settings.dataStore.flush()
+        }.onFailure { Log.e(TAG, "Save stopped state", it) }
         val pfd = fileDescriptor
-        if (pfd != null) {
-            pfd.close()
-            fileDescriptor = null
-        }
-        DefaultNetworkMonitor.stop()
+        fileDescriptor = null
+        runCatching { pfd?.close() }
+        runCatching { DefaultNetworkMonitor.stop() }.onFailure { Log.w(TAG, "Stop network monitor", it) }
         if (::commandServer.isInitialized) {
             closeService()
-            commandServer.close()
+            runCatching { commandServer.close() }.onFailure { Log.e(TAG, "Close command server", it) }
         }
+        runCatching { releaseTunResources() }.onFailure { Log.e(TAG, "Root TUN cleanup", it) }
         withContext(Dispatchers.Main) {
             if (receiverRegistered) {
                 service.unregisterReceiver(receiver)
@@ -355,8 +421,20 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     @Suppress("SameReturnValue")
     internal fun onStartCommand(): Int {
         if (status.value != Status.Stopped) return Service.START_NOT_STICKY
+        stopRequested.set(false)
+        startupStage = "initialization"
         status.value = Status.Starting
         notification.show(lastProfileName, R.string.status_starting)
+        startupWatchdog = GlobalScope.launch(Dispatchers.Main) {
+            delay(60_000)
+            if (status.value == Status.Starting) {
+                Log.e(TAG, "Startup timed out at $startupStage")
+                binder.broadcast { callback ->
+                    callback.onServiceAlert(Alert.StartService.ordinal, "Startup timed out at $startupStage")
+                }
+                requestStartupStop()
+            }
+        }
 
         if (!receiverRegistered) {
             ContextCompat.registerReceiver(
@@ -377,9 +455,17 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             Settings.startedByUser = true
             try {
                 Application.application.setupLibbox()
+                startupStage = "command server"
                 startCommandServer()
             } catch (e: Exception) {
                 stopAndAlert(Alert.StartCommandServer, e.message)
+                return@launch
+            } catch (e: LinkageError) {
+                stopAndAlert(Alert.StartCommandServer, e.message)
+                return@launch
+            }
+            if (stopRequested.get()) {
+                stopAndAlert(Alert.StartService, "Startup stopped")
                 return@launch
             }
             startService()
@@ -390,6 +476,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     internal fun onBind(): IBinder = binder
 
     internal fun onDestroy() {
+        startupWatchdog?.cancel()
         idleModeUpdates.cancel()
         idleModeScope.cancel()
         binder.close()

@@ -755,4 +755,8 @@
     <string name="endpoint_browser_navigation_failed">Browser navigation failed: %1$s</string>
     <string name="endpoint_browser_too_many_windows">The authentication page opened too many browser windows.</string>
     <string name="endpoint_browser_profile_unavailable">Browser authentication is unavailable on this device.</string>
+    <string name="yj_run_mode">Run mode</string>
+    <string name="yj_auto_mode">Automatic / VPN</string>
+    <string name="yj_root_tun">Root TUN (experimental)</string>
+    <string name="yj_root_tun_description">Enable only while stopped. Requires root and a TUN profile with auto_route. Does not require LSPosed. Current-user app traffic only.</string>
 </resources>

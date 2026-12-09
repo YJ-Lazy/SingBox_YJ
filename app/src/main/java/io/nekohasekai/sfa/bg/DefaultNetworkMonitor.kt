@@ -8,7 +8,7 @@ import java.net.NetworkInterface
 
 object DefaultNetworkMonitor {
 
-    var defaultNetwork: Network? = null
+    @Volatile var defaultNetwork: Network? = null
     private var listener: InterfaceUpdateListener? = null
 
     suspend fun start() {
@@ -25,6 +25,8 @@ object DefaultNetworkMonitor {
 
     suspend fun stop() {
         DefaultNetworkListener.stop(this)
+        defaultNetwork = null
+        listener = null
     }
 
     suspend fun require(): Network {
