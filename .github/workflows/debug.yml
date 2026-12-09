@@ -1,0 +1,122 @@
+name: Build Debug APKs
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'version.properties'
+      - '.github/workflows/debug.yml'
+permissions:
+  contents: read
+concurrency:
+  group: debug-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CORE_REF: fcb5e9cd7eff1c0db45843c2e446783df2f7683e
+  GO_VERSION: '1.27.4'
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ['386', amd64, arm, arm64]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.CORE_REF }}
+          fetch-depth: 0
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+      - name: Build upstream libbox
+        working-directory: core
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          make lib_install
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          go run ./cmd/internal/build_libbox -target android -platform android/${{ matrix.arch }}
+          mkdir -p "dist/${{ matrix.arch }}"
+          mv libbox.aar "dist/${{ matrix.arch }}/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libbox-${{ matrix.arch }}
+          path: core/dist
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  apk:
+    needs: library
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.CORE_REF }}
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libbox-*
+          path: core/libbox-inputs
+          merge-multiple: true
+      - name: Merge libbox
+        working-directory: core
+        run: |
+          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
+          mkdir -p ../app/libs
+          cp libbox.aar ../app/libs/
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble Debug
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleOtherDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}
+          path: app/build/outputs/apk/other/debug/*arm64-v8a*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SingBox_YJ-debug-universal-${{ github.run_number }}
+          path: app/build/outputs/apk/other/debug/*universal*.apk
+          if-no-files-found: error
+          retention-days: 14

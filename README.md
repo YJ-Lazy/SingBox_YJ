@@ -1,6 +1,12 @@
-# SFA
+# SingBox_YJ
 
-Experimental Android client for sing-box, the universal proxy platform.
+Independent Android client fork of the upstream sing-box-for-android project. Not an official SagerNet application.
+
+The upstream configuration, profiles, subscriptions, proxy groups and VPN service remain intact. Root TUN and other privileged routing modes are planned and are not implemented by this baseline.
+
+## Debug builds
+
+The Debug workflow builds the matching upstream sing-box libbox library from the pinned core source and produces arm64-v8a and universal APKs for the `other` flavor. APKs are uploaded separately to GitHub Actions. No release publication or upstream signing secrets are required.
 
 ## Documentation
 
