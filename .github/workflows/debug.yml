@@ -11,6 +11,7 @@ on:
       - 'settings.gradle.kts'
       - 'version.properties'
       - 'scripts/prepare-root-backend.py'
+      - 'scripts/build-yj-enhance.py'
       - '.github/workflows/debug.yml'
 permissions:
   contents: read
@@ -170,6 +171,62 @@ jobs:
           echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
       - name: Restore pinned AsteriskBOX Root backend
         run: python3 scripts/prepare-root-backend.py
+      - name: Restore compiled SingBox YJ Enhance
+        id: enhance-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/enhance/singbox-yj-enhance.zip
+          key: syj-enhance-r28-sdk37-${{ hashFiles('scripts/build-yj-enhance.py') }}
+      - name: Checkout pinned enhancement source
+        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: Asterisk4Magisk/AsteriskEnhance
+          ref: b15d37f7aab4c4f0785a6e2ee407a315c8459cde
+          path: enhance-upstream
+          persist-credentials: false
+      - name: Check SDK build tools for module
+        id: enhance-sdk
+        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          if [[ -x "$ANDROID_HOME/build-tools/37.0.0/aidl" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Android SDK for module
+        if: steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        uses: android-actions/setup-android@v3
+      - name: Install module SDK build tools
+        if: steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        run: sdkmanager "build-tools;37.0.0"
+      - name: Build dedicated SingBox YJ Enhance
+        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          python3 scripts/build-yj-enhance.py --source enhance-upstream --ndk "$ANDROID_NDK_HOME" --sdk "$ANDROID_HOME" --output app/src/main/assets/enhance/singbox-yj-enhance.zip
+      - name: Verify embedded module
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("app/src/main/assets/enhance/singbox-yj-enhance.zip") as z:
+              assert z.testzip() is None
+              p = z.read("module.prop").decode()
+              assert "id=zygisk-next-singbox-yj-enhance\n" in p
+              assert "version=syj-1.0.0\n" in p
+          PY
+      - name: Upload standalone Root manager module (installable ZIP)
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/src/main/assets/enhance/singbox-yj-enhance.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble Debug
         env:

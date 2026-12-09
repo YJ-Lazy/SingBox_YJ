@@ -744,7 +744,7 @@
     <string name="yj_hotspot">热点 / 共享接口</string>
     <string name="yj_hotspot_help">逗号分隔实际接口名称，例如 ap0、wlan1。留空不接管共享流量。</string>
     <string name="yj_dns_enhance">应用 DNS 增强</string>
-    <string name="yj_dns_help">可选 AsteriskEnhance，需 Zygisk Next，适用于支持的 Root 模式。安装模块后需重启。</string>
+    <string name="yj_dns_help">可选 SingBox YJ Enhance，需 Zygisk Next，适用于支持的 Root 模式。安装模块后需重启。</string>
     <string name="yj_root_saved">设置已保存</string>
     <string name="yj_root_save">保存 Root 设置</string>
     <string name="yj_schedule_monitor">进入定时待机</string>
@@ -753,6 +753,6 @@
     <string name="yj_boot_help">安装独立 service.d 脚本，解锁后启动当前 Root 配置；启用定时控制时进入待机。</string>
     <string name="yj_module_status">模块状态</string>
     <string name="yj_module_install">安装 DNS 模块</string>
-    <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 AsteriskEnhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
+    <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 SingBox YJ Enhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
     <string name="yj_root_module_reboot">模块安装完成，请在合适时手动重启，检查模块状态后再启用 DNS 增强。</string>
 </resources>

@@ -773,7 +773,7 @@
     <string name="yj_hotspot">Shared interfaces</string>
     <string name="yj_hotspot_help">Comma-separated exact interface names, e.g. ap0, wlan1. Empty disables shared traffic capture.</string>
     <string name="yj_dns_enhance">Application DNS enhancement</string>
-    <string name="yj_dns_help">Optional AsteriskEnhance with Zygisk Next; only supported Root transports. Requires reboot after module installation.</string>
+    <string name="yj_dns_help">Optional SingBox YJ Enhance with Zygisk Next; only supported Root transports. Requires reboot after module installation.</string>
     <string name="yj_root_saved">Settings saved</string>
     <string name="yj_root_save">Save Root settings</string>
     <string name="yj_schedule_monitor">Enter scheduled standby</string>
@@ -782,6 +782,6 @@
     <string name="yj_boot_help">Installs a dedicated service.d script. Starts the selected Root profile after unlock; scheduled mode enters standby.</string>
     <string name="yj_module_status">Module status</string>
     <string name="yj_module_install">Install DNS module</string>
-    <string name="yj_module_confirm">Install the pinned upstream AsteriskEnhance package using your root manager? Zygisk Next must already be installed. This does not reboot or enable LSPosed.</string>
+    <string name="yj_module_confirm">Install the pinned upstream SingBox YJ Enhance package using your root manager? Zygisk Next must already be installed. This does not reboot or enable LSPosed.</string>
     <string name="yj_root_module_reboot">Module installation completed. Reboot manually when ready; check status before enabling DNS enhancement.</string>
 </resources>

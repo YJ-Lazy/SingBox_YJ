@@ -33,18 +33,3 @@ with tempfile.TemporaryDirectory() as tmp:
                 (output / helper).write_bytes(data)
                 print(f"Staged {abi}/{helper}: {len(data)} bytes")
 
-        # Package only the upstream module payload and installer, not its app.
-        # Magisk/KernelSU/APatch accept this module ZIP separately from the APK.
-        module = ROOT / "app/src/main/assets/enhance/asterisk-enhance.zip"
-        module.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(module, "w", zipfile.ZIP_DEFLATED) as out:
-            for name in ("module.prop", "customize.sh", "post-fs-data.sh", "sepolicy.rule", "zn_modules.txt"):
-                out.writestr(name, z.read(name))
-            for abi in ABIS:
-                for name in ("libasterisk_enhance.so", "libae_resolver29.so", "runtime-identity.prop"):
-                    entry = f"assets/enhance/lib/{abi}/{name}"
-                    out.writestr(entry, z.read(entry))
-            for name in ("LICENSE", "META-INF/com/google/android/update-binary", "META-INF/com/google/android/updater-script"):
-                if name in z.namelist():
-                    out.writestr(name, z.read(name))
-        print("Staged optional AsteriskEnhance module payload")

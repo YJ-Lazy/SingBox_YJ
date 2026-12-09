@@ -112,7 +112,10 @@ class RootDaemonService : Service() {
                 val profile = ProfileManager.get(Settings.selectedProfile) ?: error("No profile selected")
                 val content = File(profile.typed.path).readText()
                 check(content.isNotBlank()) { "Empty profile" }
-                RootDaemonConfig.prepare(this@RootDaemonService, Settings.serviceMode, content)
+                RootDaemonConfig.prepare(this@RootDaemonService, Settings.serviceMode, content).also { prepared ->
+                    val request = org.json.JSONObject(prepared.daemonConfig.readText()).optJSONObject("dnsEnhancement")
+                    if (request != null) RootExtraActions.requireOwnEnhancement(this@RootDaemonService)
+                }
             }
             if (stopRequested.get()) return
             val scheduled = Settings.rootScheduleEnabled
