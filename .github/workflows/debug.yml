@@ -266,6 +266,9 @@ jobs:
       - name: Set up Android SDK for Root core
         if: steps.root-core.outputs.ready != 'true'
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Compile isolated Root core with Clash API
         if: steps.root-core.outputs.ready != 'true'
         shell: bash
@@ -399,6 +402,9 @@ jobs:
       - name: Set up Android SDK for module
         if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Install module SDK build tools
         if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
         run: sdkmanager "build-tools;37.0.0"
