@@ -167,8 +167,14 @@ jobs:
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" core-release/*.aar core-release/SHA256SUMS --clobber
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=true
           echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
       - name: Install native helper build tools
-        run: sdkmanager "cmake;3.22.1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "cmake;3.22.1"
+          test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble Debug
         env:
