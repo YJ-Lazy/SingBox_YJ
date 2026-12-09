@@ -2,7 +2,7 @@
 
 Independent Android client fork of the upstream sing-box-for-android project. Not an official SagerNet application.
 
-The upstream configuration, profiles, subscriptions, proxy groups and VPN service remain intact. Experimental Root modes use the AsteriskBOX v1.2.4 native supervisor and helper binaries: TUN, TPROXY, TUN2SOCKS, eBPF and BPF2SOCKS. See [Root backend documentation](docs/root-backend.md) for implementation, source and limitations.
+The upstream configuration, profiles, subscriptions, proxy groups and VPN service remain intact. Experimental Root modes use the AsteriskBOX v1.2.4 native supervisor, isolated Root CLI library, launcher and helper binaries: TUN, TPROXY, TUN2SOCKS, eBPF and BPF2SOCKS. See [Root backend documentation](docs/root-backend.md) for implementation, source and limitations.
 
 ## Debug builds
 

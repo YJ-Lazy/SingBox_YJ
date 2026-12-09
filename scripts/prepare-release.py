@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-HELPERS = ("libasteriskd.so", "libsing-box.so", "libhev-socks5-tunnel-cli.so", "libbpf2socks.so", "libbpf-matcher.so")
+HELPERS = ("libasteriskd.so", "libsing-box.so", "libhev-socks5-tunnel-cli.so", "libbpf2socks.so", "libbpf-matcher.so", "libsyjrootbox.so")
 CORE_FILES = ("libbox.aar", "libbox-arm64.aar", "libbox-arm.aar", "libbox-amd64.aar", "libbox-386.aar")
 
 def properties(path):
@@ -87,7 +87,7 @@ def collect():
         with zipfile.ZipFile(src) as aar:
             require(aar.testzip() is None and "classes.jar" in aar.namelist(), f"Invalid VPN core: {name}")
         copy(src, name, "VPN / Android libbox 内核（开发或构建使用；不是可安装 APK）")
-    # Root uses a distinct upstream executable and helpers, not libbox.
+    # Root uses an isolated upstream CLI library and launcher; SFA JNI libbox is unchanged.
     # Read pinned upstream revision from the actual staging script, not an unrelated label.
     source = (ROOT / "scripts/prepare-root-backend.py").read_text()
     tag = re.search(r'^TAG = "([^"]+)"$', source, re.M).group(1)
@@ -118,7 +118,7 @@ def collect():
              f"- APK 签名：{signing_label}",
              f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
              f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
-             f"- Root 后端：AsteriskBOX {tag}（含独立 sing-box 可执行文件及辅助组件）",
+             f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、Root 动态库及辅助组件）",
              f"- 源码提交：{os.environ['GITHUB_SHA']}", "",
              "## APK 更新备注", "", notes["APK_NOTES"], "",
              "## 模块更新备注", "", notes["MODULE_NOTES"], "",

@@ -223,6 +223,8 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
       - name: Restore pinned AsteriskBOX Root backend
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: python3 scripts/prepare-root-backend.py
       - name: Restore compiled SingBox YJ Enhance
         id: enhance-cache
