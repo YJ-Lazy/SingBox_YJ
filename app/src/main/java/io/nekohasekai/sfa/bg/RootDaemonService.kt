@@ -132,7 +132,10 @@ class RootDaemonService : Service() {
             var transitionSince = android.os.SystemClock.elapsedRealtime()
             var observedResident = false
             while (!stopRequested.get()) {
-                val current = withContext(Dispatchers.IO) { active.status }
+                val current = withContext(Dispatchers.IO) {
+                    active.status?.takeIf { it.isNotBlank() && it != "null" }
+                        ?: throw IOException("Root supervisor returned an empty Binder status")
+                }
                 check(!current.isNullOrBlank() && current != "null") { "Root supervisor returned an empty status" }
                 if (current != last) {
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {

@@ -64,18 +64,24 @@ internal class RootDaemonSession(
 
     private data class Result(val exit: Int, val json: JSONObject?)
     private fun command(vararg arguments: String): Result {
-        val child = ProcessBuilder(listOf(daemon.absolutePath) + arguments.toList())
-            .redirectErrorStream(true).start()
+        val child = ProcessBuilder(listOf(daemon.absolutePath) + arguments.toList()).start()
         var output = ""
         val reader = thread(isDaemon = true, name = "syj-root-control") {
             runCatching { output = child.inputStream.bufferedReader().use { it.readText() } }
+        }
+        // stderr is diagnostic text, not protocol JSON.
+        val stderr = thread(isDaemon = true, name = "syj-root-control-stderr") {
+            runCatching { child.errorStream.bufferedReader().use { stream -> while (stream.readLine() != null) Unit } }
         }
         if (!child.waitForExit(8_000)) {
             child.destroy()
             throw IOException("Root supervisor control timed out")
         }
         reader.join(1000)
-        return Result(child.exitValue(), runCatching { JSONObject(output.trim()) }.getOrNull())
+        stderr.join(1000)
+        val reply = runCatching { JSONObject(output.trim()) }.getOrNull()
+        check(reply == null || reply.optString("requestId") == arguments.first()) { "Root control response request ID mismatch" }
+        return Result(child.exitValue(), reply)
     }
 
     private fun Result.snapshot(): JSONObject? {
@@ -130,7 +136,17 @@ internal class RootDaemonSession(
         }
     }
 
-    override fun getStatus(): String {
+    override fun getStatus(): String = try {
+        readStatus()
+    } catch (e: Exception) {
+        // Return a terminal diagnostic across Binder instead of attempting
+        // to marshal unsupported checked exceptions such as IOException.
+        val reason = e.message?.takeIf { it.isNotBlank() && it != "null" } ?: e.javaClass.simpleName
+        Log.w("RootBackend", "Status failed: $reason")
+        "failed: $reason"
+    }
+
+    private fun readStatus(): String {
         val child = synchronized(lock) { process } ?: return "stopped"
         if (child.hasExited()) return "failed: Root supervisor exited (" + child.exitValue() +
             ")" + (if (startupResult.isNotEmpty()) " / $startupResult" else "") + "; see private Root logs"
