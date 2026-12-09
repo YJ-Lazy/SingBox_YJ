@@ -49,6 +49,9 @@ env:
   GO_VERSION: '1.27.4'
   NDK_VERSION: r28
   LIBBOX_RECIPE: api24-v1
+  ROOT_CORE_REF: 1d8703d0aa29953daefe0620317ca5c3bbddd471
+  ROOT_CORE_RECIPE: clash-api-v1
+  ROOT_CORE_NDK: '28.2.13676358'
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -222,10 +225,105 @@ jobs:
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" core-release/*.aar core-release/SHA256SUMS --clobber
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore versioned Root CLI core
+        id: root-core
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="root-core-$ROOT_CORE_REF-go$GO_VERSION-ndk$ROOT_CORE_NDK-$ROOT_CORE_RECIPE"
+          echo "ROOT_CORE_TAG=$tag" >> "$GITHUB_ENV"
+          mkdir -p root-core-release
+          ready=false
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > root-core-release/draft.txt; then
+            if [[ "$(cat root-core-release/draft.txt)" == false ]]; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern root-libbox.aar --pattern SHA256SUMS --pattern build-info.json --dir root-core-release
+              (cd root-core-release && sha256sum -c SHA256SUMS)
+              unzip -tq root-core-release/root-libbox.aar
+              ready=true
+              echo "Reusing verified Root CLI core $tag"
+            fi
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          repository: Asterisk4Magisk/AndroidLibBoxLite
+          ref: ${{ env.ROOT_CORE_REF }}
+          path: root-core-source
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile isolated Root core with Clash API
+        if: steps.root-core.outputs.ready != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$ROOT_CORE_NDK"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ROOT_CORE_NDK"
+          test -d "$ANDROID_NDK_HOME"
+          test "$(git -C root-core-source rev-parse HEAD)" == "$ROOT_CORE_REF"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("root-core-source/build_tags.txt")
+          tags = p.read_text().strip().split(",")
+          assert "with_clash_api" not in tags
+          p.write_text(",".join(tags + ["with_clash_api"]) + "\n")
+          PY
+          export SOURCE_DATE_EPOCH="$(git -C root-core-source show -s --format=%ct HEAD)"
+          python3 root-core-source/scripts/build_shared.py --output "$PWD/root-core-release/root-libbox.aar" --work-dir "$PWD/root-core-work"
+          cp root-core-work/build-info.json root-core-release/
+      - name: Verify Root core feature manifest
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          p = Path("root-core-release")
+          info = json.loads((p / "build-info.json").read_text())
+          assert info["core"] == "v1.15.0-alpha.17-reF1nd", info["core"]
+          assert "with_clash_api" in info["tags"].split(",")
+          assert set(info["abis"]) == {"arm", "arm64", "386", "amd64"}
+          with zipfile.ZipFile(p / "root-libbox.aar") as z:
+              assert z.testzip() is None
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
+                  with z.open(f"jni/{abi}/libbox.so") as f:
+                      assert f.read(4) == b"\x7fELF"
+          PY
       - name: Restore pinned AsteriskBOX Root backend
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: python3 scripts/prepare-root-backend.py
+      - name: Publish permanent Root CLI core
+        if: steps.root-core.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$ROOT_CORE_TAG"
+          (cd root-core-release && sha256sum root-libbox.aar build-info.json > SHA256SUMS)
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" root-core-release/root-libbox.aar root-core-release/build-info.json root-core-release/SHA256SUMS --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          echo "[Permanent Root core](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v5
+        if: steps.root-core.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Restore permanent versioned Enhance module
         id: enhance-release
         shell: bash

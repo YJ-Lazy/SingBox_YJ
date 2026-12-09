@@ -18,6 +18,7 @@ LAUNCHER_REF = "1d8703d0aa29953daefe0620317ca5c3bbddd471"
 LAUNCHER_BLOB = "e802fec1ff7a5505349e97cf6c749403a4480df3"
 LAUNCHER_URL = f"https://raw.githubusercontent.com/Asterisk4Magisk/AndroidLibBoxLite/{LAUNCHER_REF}/native/cli/launcher.c"
 ROOT_LIBRARY = "libsyjrootbox.so"
+ROOT_CORE_RECIPE = "clash-api-v1"
 ABIS = {
     "arm64-v8a": "aarch64-linux-android",
     "armeabi-v7a": "armv7a-linux-androideabi",
@@ -59,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # The daemon deliberately strips ANDROID_BOX_LIBRARY from the core environment.
     # Resolve the separate Root library next to the executable, not SFA's libbox.so.
     source.write_bytes(data.replace(b'"libbox.so"', f'"{ROOT_LIBRARY}"'.encode()))
-    with zipfile.ZipFile(apk) as z:
+    with zipfile.ZipFile(apk) as z, zipfile.ZipFile(ROOT / "root-core-release/root-libbox.aar") as core:
         for abi, target in ABIS.items():
             output = ROOT / "app/src/main/jniLibs" / abi
             output.mkdir(parents=True, exist_ok=True)
@@ -67,11 +68,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 write_elf(output / helper, z.read(f"lib/{abi}/{helper}"))
                 print(f"Staged {abi}/{helper}")
             root_library = output / ROOT_LIBRARY
-            write_elf(root_library, z.read(f"lib/{abi}/libbox.so"))
+            write_elf(root_library, core.read(f"jni/{abi}/libbox.so"))
             verify_cli_library(root_library)
             launcher = output / "libsing-box.so"
             subprocess.run([
-                str(BIN / f"{target}24-clang"), "-O2", "-fPIE", "-pie",
+                str(BIN / f"{target}26-clang"), "-O2", "-fPIE", "-pie",
                 "-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384",
                 str(source), "-o", str(launcher), "-ldl",
             ], check=True)
