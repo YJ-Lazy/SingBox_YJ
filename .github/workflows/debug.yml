@@ -13,166 +13,160 @@ on:
       - '.github/workflows/debug.yml'
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: debug-${{ github.ref }}
   cancel-in-progress: true
 env:
+  CORE_VERSION: v1.15.0-alpha.17
   CORE_REF: fcb5e9cd7eff1c0db45843c2e446783df2f7683e
   GO_VERSION: '1.27.4'
   NDK_VERSION: r28
-  # Bump when changing native build flags, toolchain or binding recipe.
-  LIBBOX_CACHE_SCHEMA: api24-v1
+  LIBBOX_RECIPE: api24-v1
 jobs:
-  library:
+  apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: ['386', amd64, arm, arm64]
-    env:
-      LIBBOX_KEY: libbox-${{ env.CORE_REF }}-go${{ env.GO_VERSION }}-ndk${{ env.NDK_VERSION }}-${{ env.LIBBOX_CACHE_SCHEMA }}-${{ matrix.arch }}
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - name: Restore compiled libbox
-        id: cache
-        uses: actions/cache/restore@v4
+      - uses: actions/checkout@v5
         with:
-          path: libbox-cache/${{ matrix.arch }}/libbox.aar
-          key: ${{ env.LIBBOX_KEY }}
-      - name: Find previously saved library
-        id: previous
-        if: steps.cache.outputs.cache-hit != 'true'
+          persist-credentials: false
+      - name: Restore versioned libbox from Releases
+        id: restore
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          run_id="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$LIBBOX_KEY" -F per_page=100 --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "dev")] | sort_by(.created_at) | last | .workflow_run.id // empty' || true)"
-          name="$LIBBOX_KEY"
-          # Seed the initial cache from the known successful build for this exact recipe.
-          if [[ -z "$run_id" && "$CORE_REF" == fcb5e9cd7eff1c0db45843c2e446783df2f7683e && "$GO_VERSION" == 1.27.4 && "$NDK_VERSION" == r28 && "$LIBBOX_CACHE_SCHEMA" == api24-v1 ]]; then
-            run_id=48238353711
-            name="libbox-${{ matrix.arch }}"
+          tag="core-$CORE_VERSION-$CORE_REF-go$GO_VERSION-$NDK_VERSION-$LIBBOX_RECIPE"
+          echo "CORE_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          mkdir -p app/libs
+          ready=false
+          if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern libbox.aar --pattern SHA256SUMS --dir app/libs; then
+            if (cd app/libs && grep '  libbox\.aar$' SHA256SUMS | sha256sum -c -) && unzip -tq app/libs/libbox.aar; then
+              ready=true
+            fi
           fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - name: Recover saved AAR
-        if: steps.cache.outputs.cache-hit != 'true' && steps.previous.outputs.run_id != ''
-        uses: actions/download-artifact@v4
+          if [[ "$ready" == false ]]; then
+            rm -f app/libs/libbox.aar app/libs/SHA256SUMS
+            if [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" == false ]]; then
+              echo "Existing published core release failed verification; refusing to replace it."
+              exit 1
+            fi
+          else
+            echo "Reusing published core $tag; no native compilation required."
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ env.CORE_REF }}
+          fetch-depth: 0
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+      - name: Recover initial successful core build
+        if: steps.restore.outputs.ready != 'true' && env.CORE_REF == 'fcb5e9cd7eff1c0db45843c2e446783df2f7683e' && env.GO_VERSION == '1.27.4' && env.NDK_VERSION == 'r28' && env.LIBBOX_RECIPE == 'api24-v1'
         continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ steps.previous.outputs.run_id }}
-          name: ${{ steps.previous.outputs.name }}
-          path: libbox-cache
-      - name: Validate restored AAR
-        id: check
+          run-id: 48238353711
+          pattern: libbox-*
+          path: core/libbox-inputs
+          merge-multiple: true
+      - name: Compile missing core architectures
+        if: steps.restore.outputs.ready != 'true'
+        working-directory: core
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         shell: bash
         run: |
           set -euo pipefail
-          aar="libbox-cache/${{ matrix.arch }}/libbox.aar"
-          if [[ -s "$aar" ]] && unzip -tq "$aar" >/dev/null && unzip -Z1 "$aar" | grep '^classes\.jar; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Reusing compiled library: $LIBBOX_KEY"
-          else
-            rm -f "$aar"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "No valid saved library; compiling this architecture."
+          installed=false
+          for arch in 386 amd64 arm arm64; do
+            aar="libbox-inputs/$arch/libbox.aar"
+            if [[ -s "$aar" ]] && unzip -tq "$aar" >/dev/null; then
+              echo "Reusing $arch from initial successful build"
+              continue
+            fi
+            if [[ "$installed" == false ]]; then
+              make lib_install
+              export PATH="$PATH:$(go env GOPATH)/bin"
+              installed=true
+            fi
+            go run ./cmd/internal/build_libbox -target android -platform "android/$arch"
+            mkdir -p "libbox-inputs/$arch"
+            mv libbox.aar "$aar"
+          done
+      - name: Merge and validate core
+        if: steps.restore.outputs.ready != 'true'
+        working-directory: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
+          mkdir -p ../core-release ../app/libs
+          cp libbox.aar ../core-release/libbox.aar
+          for arch in 386 amd64 arm arm64; do
+            cp "libbox-inputs/$arch/libbox.aar" "../core-release/libbox-$arch.aar"
+          done
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          abis = {"386":"x86", "amd64":"x86_64", "arm":"armeabi-v7a", "arm64":"arm64-v8a"}
+          for file in Path("../core-release").glob("*.aar"):
+              with zipfile.ZipFile(file) as z:
+                  assert z.testzip() is None, file
+                  names = z.namelist()
+                  assert "classes.jar" in names, file
+                  expected = list(abis.values()) if file.name == "libbox.aar" else [abis[file.stem.removeprefix("libbox-")]]
+                  for abi in expected:
+                      assert any(n.startswith("jni/"+abi+"/") and n.endswith(".so") for n in names), (file, abi)
+          PY
+          (cd ../core-release && sha256sum *.aar > SHA256SUMS)
+          cp ../core-release/libbox.aar ../app/libs/
+      - name: Publish permanent core release
+        if: steps.restore.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$CORE_RELEASE_TAG"
+          cat > core-release/notes.md <<EOF
+          Prebuilt Android libbox for SingBox_YJ.
+
+          Upstream core: $CORE_VERSION
+          Source commit: $CORE_REF
+          Go: $GO_VERSION; NDK: $NDK_VERSION; recipe: $LIBBOX_RECIPE
+
+          libbox.aar contains all four Android ABIs. Individual architecture AARs and SHA256SUMS are also provided.
+          This is a core-library release, not a signed Android application release.
+          Upstream source: https://github.com/SagerNet/sing-box/tree/$CORE_REF
+          EOF
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Core $CORE_VERSION ($LIBBOX_RECIPE)" --notes-file core-release/notes.md
           fi
-      - uses: actions/checkout@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          repository: SagerNet/sing-box
-          ref: ${{ env.CORE_REF }}
-          fetch-depth: 0
-          path: core
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-java@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nttld/setup-ndk@v1
-        if: steps.check.outputs.ready != 'true'
-        id: ndk
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-      - name: Build upstream libbox
-        if: steps.check.outputs.ready != 'true'
-        working-directory: core
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          set -euo pipefail
-          make lib_install
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          go run ./cmd/internal/build_libbox -target android -platform android/${{ matrix.arch }}
-          mkdir -p "../libbox-cache/${{ matrix.arch }}"
-          mv libbox.aar "../libbox-cache/${{ matrix.arch }}/"
-      - name: Verify final library
-        shell: bash
-        run: |
-          set -euo pipefail
-          aar="libbox-cache/${{ matrix.arch }}/libbox.aar"
-          unzip -tq "$aar"
-          unzip -Z1 "$aar" | grep -q '^classes\.jar$'
-      - name: Save compiled libbox
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: libbox-cache/${{ matrix.arch }}/libbox.aar
-          key: ${{ env.LIBBOX_KEY }}
-      - name: Preserve library and hand off to APK build
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.LIBBOX_KEY }}
-          path: libbox-cache
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
-  apk:
-    needs: library
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          repository: SagerNet/sing-box
-          ref: ${{ env.CORE_REF }}
-          path: core
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: libbox-${{ env.CORE_REF }}-go${{ env.GO_VERSION }}-ndk${{ env.NDK_VERSION }}-${{ env.LIBBOX_CACHE_SCHEMA }}-*
-          path: core/libbox-inputs
-          merge-multiple: true
-      - name: Merge libbox
-        working-directory: core
-        run: |
-          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
-          mkdir -p ../app/libs
-          cp libbox.aar ../app/libs/
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" core-release/*.aar core-release/SHA256SUMS --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=true
+          echo "[Published core release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble Debug
         env:
@@ -188,237 +182,7 @@ jobs:
           mkdir -p dist-apk
           arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
           universal=(app/build/outputs/apk/other/debug/*universal*.apk)
-          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]] || {
-            echo "Expected one arm64-v8a and one universal APK"
-            exit 1
-          }
-          cp "${arm64[0]}" "dist-apk/SingBox_YJ-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
-          cp "${universal[0]}" "dist-apk/SingBox_YJ-debug-universal-${GITHUB_RUN_NUMBER}.apk"
-      - name: Upload arm64-v8a APK (without ZIP)
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-      - name: Upload universal APK (without ZIP)
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/SingBox_YJ-debug-universal-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
- >/dev/null; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Reusing compiled library: $LIBBOX_KEY"
-          else
-            rm -f "$aar"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "No valid saved library; compiling this architecture."
-          fi
-      - uses: actions/checkout@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          repository: SagerNet/sing-box
-          ref: ${{ env.CORE_REF }}
-          fetch-depth: 0
-          path: core
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-java@v5
-        if: steps.check.outputs.ready != 'true'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nttld/setup-ndk@v1
-        if: steps.check.outputs.ready != 'true'
-        id: ndk
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-      - name: Build upstream libbox
-        if: steps.check.outputs.ready != 'true'
-        working-directory: core
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          set -euo pipefail
-          make lib_install
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          go run ./cmd/internal/build_libbox -target android -platform android/${{ matrix.arch }}
-          mkdir -p "../libbox-cache/${{ matrix.arch }}"
-          mv libbox.aar "../libbox-cache/${{ matrix.arch }}/"
-      - name: Verify final library
-        shell: bash
-        run: |
-          set -euo pipefail
-          aar="libbox-cache/${{ matrix.arch }}/libbox.aar"
-          unzip -tq "$aar"
-          unzip -Z1 "$aar" | grep '^classes\.jar
-      - name: Save compiled libbox
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: libbox-cache/${{ matrix.arch }}/libbox.aar
-          key: ${{ env.LIBBOX_KEY }}
-      - name: Preserve library and hand off to APK build
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.LIBBOX_KEY }}
-          path: libbox-cache
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
-  apk:
-    needs: library
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          repository: SagerNet/sing-box
-          ref: ${{ env.CORE_REF }}
-          path: core
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: libbox-${{ env.CORE_REF }}-go${{ env.GO_VERSION }}-ndk${{ env.NDK_VERSION }}-${{ env.LIBBOX_CACHE_SCHEMA }}-*
-          path: core/libbox-inputs
-          merge-multiple: true
-      - name: Merge libbox
-        working-directory: core
-        run: |
-          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
-          mkdir -p ../app/libs
-          cp libbox.aar ../app/libs/
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble Debug
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleOtherDebug
-      - name: Prepare standalone APK files
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          mkdir -p dist-apk
-          arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
-          universal=(app/build/outputs/apk/other/debug/*universal*.apk)
-          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]] || {
-            echo "Expected one arm64-v8a and one universal APK"
-            exit 1
-          }
-          cp "${arm64[0]}" "dist-apk/SingBox_YJ-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
-          cp "${universal[0]}" "dist-apk/SingBox_YJ-debug-universal-${GITHUB_RUN_NUMBER}.apk"
-      - name: Upload arm64-v8a APK (without ZIP)
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-      - name: Upload universal APK (without ZIP)
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-apk/SingBox_YJ-debug-universal-${{ github.run_number }}.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
- >/dev/null
-      - name: Save compiled libbox
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: libbox-cache/${{ matrix.arch }}/libbox.aar
-          key: ${{ env.LIBBOX_KEY }}
-      - name: Preserve library and hand off to APK build
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.LIBBOX_KEY }}
-          path: libbox-cache
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
-  apk:
-    needs: library
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          repository: SagerNet/sing-box
-          ref: ${{ env.CORE_REF }}
-          path: core
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: libbox-${{ env.CORE_REF }}-go${{ env.GO_VERSION }}-ndk${{ env.NDK_VERSION }}-${{ env.LIBBOX_CACHE_SCHEMA }}-*
-          path: core/libbox-inputs
-          merge-multiple: true
-      - name: Merge libbox
-        working-directory: core
-        run: |
-          go run ./cmd/internal/merge_aar -output libbox.aar libbox-inputs/*/libbox.aar
-          mkdir -p ../app/libs
-          cp libbox.aar ../app/libs/
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble Debug
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleOtherDebug
-      - name: Prepare standalone APK files
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          mkdir -p dist-apk
-          arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
-          universal=(app/build/outputs/apk/other/debug/*universal*.apk)
-          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]] || {
-            echo "Expected one arm64-v8a and one universal APK"
-            exit 1
-          }
+          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]]
           cp "${arm64[0]}" "dist-apk/SingBox_YJ-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
           cp "${universal[0]}" "dist-apk/SingBox_YJ-debug-universal-${GITHUB_RUN_NUMBER}.apk"
       - name: Upload arm64-v8a APK (without ZIP)

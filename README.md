@@ -6,7 +6,7 @@ The upstream configuration, profiles, subscriptions, proxy groups and VPN servic
 
 ## Debug builds
 
-The Debug workflow builds the matching upstream sing-box libbox library from the pinned core source and produces arm64-v8a and universal APKs for the `other` flavor. APKs are uploaded separately to GitHub Actions. No release publication or upstream signing secrets are required.
+The Debug workflow restores the verified, versioned `libbox.aar` from this repository's Releases. If no matching core exists, it builds only missing libraries and publishes the merged and per-ABI AARs with SHA256SUMS as a permanent core release. The tag identifies the exact upstream revision, Go/NDK versions and binding recipe. App-only updates reuse the published AAR. Core releases are not app update releases. arm64-v8a and universal Debug APKs are uploaded separately without ZIP wrapping. No upstream signing secrets are required.
 
 ## Documentation
 

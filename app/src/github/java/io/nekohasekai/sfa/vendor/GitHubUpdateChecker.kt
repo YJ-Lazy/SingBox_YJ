@@ -27,12 +27,7 @@ class GitHubUpdateChecker : Closeable {
 
     fun checkUpdate(track: UpdateTrack, githubToken: String): UpdateInfo? {
         val request = client.newRequest()
-        request.setURL(
-            when (track) {
-                UpdateTrack.STABLE -> "$RELEASES_URL/latest"
-                UpdateTrack.BETA -> "$RELEASES_URL?per_page=3"
-            },
-        )
+        request.setURL("$RELEASES_URL?per_page=100")
         request.setHeader("Accept", "application/vnd.github+json")
         val token = githubToken.trim()
         if (token.isNotEmpty()) {
@@ -40,11 +35,13 @@ class GitHubUpdateChecker : Closeable {
         }
         request.setUserAgent(HTTPClient.userAgent)
         val content = request.execute().content.unwrap
-        val releases = when (track) {
-            UpdateTrack.STABLE -> listOf(json.decodeFromString<GitHubRelease>(content))
-            UpdateTrack.BETA -> json.decodeFromString<List<GitHubRelease>>(content)
-        }
-        val release = releases.filter { !it.draft }.reduceOrNull { best, candidate ->
+        val releases = json.decodeFromString<List<GitHubRelease>>(content)
+        val release = releases.filter {
+            !it.draft && !it.tagName.startsWith("core-") &&
+                (track != UpdateTrack.STABLE || !it.prerelease) &&
+                it.assets.any { asset -> asset.name == METADATA_FILENAME } &&
+                it.assets.any { asset -> asset.name.endsWith(".apk") }
+        }.reduceOrNull { best, candidate ->
             if (Libbox.compareSemver(candidate.version, best.version)) candidate else best
         } ?: return null
         if (!Libbox.compareSemver(release.version, BuildConfig.VERSION_NAME)) {
