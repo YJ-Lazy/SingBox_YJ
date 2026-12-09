@@ -93,7 +93,7 @@ class RootDaemonService : Service() {
      */
     private suspend fun awaitRootCoreApi(target: io.nekohasekai.sfa.database.RemoteServer) {
         var lastError: Exception? = null
-        val ready = kotlinx.coroutines.withTimeoutOrNull(60_000) {
+        val ready = withTimeoutOrNull(60_000) {
             while (true) {
                 val connected = try {
                     withContext(Dispatchers.IO) {
