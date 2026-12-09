@@ -108,15 +108,33 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleOtherDebug
-      - uses: actions/upload-artifact@v4
+      - name: Prepare standalone APK files
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist-apk
+          arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
+          universal=(app/build/outputs/apk/other/debug/*universal*.apk)
+          [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]] || {
+            echo "Expected one arm64-v8a and one universal APK"
+            exit 1
+          }
+          cp "${arm64[0]}" "dist-apk/SingBox_YJ-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
+          cp "${universal[0]}" "dist-apk/SingBox_YJ-debug-universal-${GITHUB_RUN_NUMBER}.apk"
+      - name: Upload arm64-v8a APK (without ZIP)
+        uses: actions/upload-artifact@v7
         with:
-          name: SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}
-          path: app/build/outputs/apk/other/debug/*arm64-v8a*.apk
+          path: dist-apk/SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}.apk
+          archive: false
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+          overwrite: true
+      - name: Upload universal APK (without ZIP)
+        uses: actions/upload-artifact@v7
         with:
-          name: SingBox_YJ-debug-universal-${{ github.run_number }}
-          path: app/build/outputs/apk/other/debug/*universal*.apk
+          path: dist-apk/SingBox_YJ-debug-universal-${{ github.run_number }}.apk
+          archive: false
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
