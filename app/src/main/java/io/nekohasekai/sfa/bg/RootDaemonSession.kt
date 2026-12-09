@@ -3,6 +3,7 @@
 package io.nekohasekai.sfa.bg
 
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +26,26 @@ internal class RootDaemonSession(
     @Volatile private var pid = -1
     private val mode = JSONObject(config.readText()).getString("mode")
 
+    // Process.isAlive and timed Process.waitFor are Android API 26 methods.
+    // Use exitValue (available on API 24 and older) and a monotonic clock
+    // to preserve the same bounded waits without disabling release lint.
+    private fun Process.hasExited(): Boolean = try {
+        exitValue()
+        true
+    } catch (_: IllegalThreadStateException) {
+        false
+    }
+
+    private fun Process.waitForExit(timeoutMillis: Long): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        while (!hasExited()) {
+            val remaining = timeoutMillis - (SystemClock.elapsedRealtime() - start)
+            if (remaining <= 0L) return hasExited()
+            Thread.sleep(minOf(remaining, 50L))
+        }
+        return true
+    }
+
     private data class Result(val exit: Int, val json: JSONObject?)
     private fun command(vararg arguments: String): Result {
         val child = ProcessBuilder(listOf(daemon.absolutePath) + arguments.toList())
@@ -33,7 +54,7 @@ internal class RootDaemonSession(
         val reader = thread(isDaemon = true, name = "syj-root-control") {
             runCatching { output = child.inputStream.bufferedReader().use { it.readText() } }
         }
-        if (!child.waitFor(8, TimeUnit.SECONDS)) {
+        if (!child.waitForExit(8_000)) {
             child.destroy()
             throw IOException("Root supervisor control timed out")
         }
@@ -83,7 +104,7 @@ internal class RootDaemonSession(
 
     override fun getStatus(): String {
         val child = synchronized(lock) { process } ?: return "stopped"
-        if (!child.isAlive) return "failed: Root supervisor exited (${child.exitValue()}); see tools/logs"
+        if (child.hasExited()) return "failed: Root supervisor exited (${child.exitValue()}); see tools/logs"
         val response = command("status")
         if (response.exit == 3) return "starting"
         val snapshot = response.snapshot() ?: throw IOException("Invalid Root supervisor response")
@@ -101,7 +122,7 @@ internal class RootDaemonSession(
         try {
             synchronized(lock) {
                 val child = process
-                if (child != null && child.isAlive) {
+                if (child != null && !child.hasExited()) {
                     // Send global shutdown only after checking our own PID.
                     val ours = runCatching {
                         command("status").snapshot()?.let {
@@ -114,9 +135,9 @@ internal class RootDaemonSession(
                     }
                     // Asteriskd handles SIGTERM with its own reverse cleanup.
                     // Process.destroy targets this child, not a process name.
-                    if (!child.waitFor(10, TimeUnit.SECONDS)) {
+                    if (!child.waitForExit(10_000)) {
                         child.destroy()
-                        if (!child.waitFor(15, TimeUnit.SECONDS)) {
+                        if (!child.waitForExit(15_000)) {
                             Log.e("RootBackend", "Owned supervisor did not exit after SIGTERM; refusing unsafe SIGKILL")
                         }
                     }

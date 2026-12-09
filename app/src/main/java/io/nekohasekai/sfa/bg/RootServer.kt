@@ -200,6 +200,7 @@ class RootServer : RootService() {
 
         override fun startRootBackend(configPath: String?, owner: IBinder?, monitor: Boolean): IRootDaemonSession {
             try {
+                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { "Root modes require Android 8 or newer" }
                 val config = File(requireNotNull(configPath)).canonicalFile
                 val dir = File(filesDir, "syj-root").canonicalFile
                 require(config.parentFile?.parentFile == dir &&
