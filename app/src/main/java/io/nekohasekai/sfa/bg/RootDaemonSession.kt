@@ -27,6 +27,53 @@ internal class RootDaemonSession(
     private val mode = JSONObject(config.readText()).getString("mode")
     private val protocolVersion = 2
     @Volatile private var startupResult = ""
+    @Volatile private var startupDiagnostic = ""
+    private var outputReader: Thread? = null
+    private var errorReader: Thread? = null
+
+    // asteriskd emits structured diagnostics before its private logger exists.
+    // Never forward arbitrary native output or profile secrets.
+    private fun captureDiagnostic(line: String) {
+        if (line.length > 65536) return
+        val log = runCatching { JSONObject(line) }.getOrNull() ?: return
+        if (log.optString("level") != "error") return
+        val component = token(log.opt("component")) ?: return
+        val message = log.optString("message")
+        val early = Regex("""^supervisor exited before ready: mode=(start|monitor|boot) status=(-?\d+) code=(\d+) detail=(.*)$""")
+            .matchEntire(message)
+        val known = listOf(
+            "invalid runtime configuration", "unsupported owner/core/mode combination",
+            "verified publication locks are required", "failed to block supervisor signals",
+            "control bind failed", "signalfd initialization failed",
+            "runtime logger or state store initialization failed",
+            "telemetry state initialization failed", "service control clock initialization failed",
+            "service control event source initialization failed", "control server initialization failed",
+            "reactor initialization failed", "owned resource reconciliation failed",
+        )
+        val detail = early?.groupValues?.get(4)
+        val safeDetail = known.firstOrNull { it == (detail ?: message) }
+        val summary = if (early != null) {
+            "$component / native code=" + early.groupValues[3] +
+                (safeDetail?.let { " / $it" } ?: "")
+        } else if (safeDetail != null) {
+            "$component / $safeDetail"
+        } else if (message.matches(Regex("""supervisor (setsid|fork) failed: errno=\d+"""))) {
+            message
+        } else if (startupDiagnostic.isBlank()) {
+            "$component / native startup error"
+        } else return
+        startupDiagnostic = summary
+    }
+
+    private fun exitedStatus(child: java.lang.Process): String {
+        // Give both pipes a bounded chance to deliver the terminal diagnostic.
+        outputReader?.join(500)
+        errorReader?.join(500)
+        val detail = listOf(startupResult, startupDiagnostic).filter { it.isNotBlank() }
+            .distinct().joinToString(" / ")
+        return "failed: Root supervisor exited (" + child.exitValue() + ")" +
+            (if (detail.isNotEmpty()) " / $detail" else "") + "; see private Root logs"
+    }
     private val phases = setOf("validating", "acquiring", "starting", "applying-rules",
         "running", "stopping", "stopped", "failed", "paused")
 
@@ -111,10 +158,13 @@ internal class RootDaemonSession(
             val child = ProcessBuilder(
                 "/system/bin/sh", "-c", "echo \$\$; exec \"\$@\"",
                 "syj-root", daemon.absolutePath, if (monitor) "monitor" else "start", "--config", config.absolutePath,
-            ).redirectErrorStream(true).start()
+            ).start()
             process = child
             val pidReady = CountDownLatch(1)
-            thread(isDaemon = true, name = "syj-supervisor") {
+            errorReader = thread(isDaemon = true, name = "syj-supervisor-stderr") {
+                runCatching { child.errorStream.bufferedReader().useLines { lines -> lines.forEach(::captureDiagnostic) } }
+            }
+            outputReader = thread(isDaemon = true, name = "syj-supervisor") {
                 try {
                     child.inputStream.bufferedReader().use { reader ->
                         pid = reader.readLine()?.trim()?.toIntOrNull() ?: -1
@@ -148,9 +198,9 @@ internal class RootDaemonSession(
 
     private fun readStatus(): String {
         val child = synchronized(lock) { process } ?: return "stopped"
-        if (child.hasExited()) return "failed: Root supervisor exited (" + child.exitValue() +
-            ")" + (if (startupResult.isNotEmpty()) " / $startupResult" else "") + "; see private Root logs"
+        if (child.hasExited()) return exitedStatus(child)
         val response = command("status")
+        if (child.hasExited()) return exitedStatus(child)
         val code = resultCode(response.json)
         if (response.json?.optInt("protocolVersion") != protocolVersion) {
             throw IOException("Invalid Root control protocol (expected v$protocolVersion; exit " + response.exit + ")")
