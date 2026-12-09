@@ -6,6 +6,10 @@ on:
         description: 'Publish an official signed release (otherwise Debug only)'
         type: boolean
         default: false
+      debug_signing:
+        description: 'Explicitly allow temporary Debug signing for a Release build'
+        type: boolean
+        default: false
       apk_notes:
         description: 'APK changes (or explicitly state unchanged)'
         type: string
@@ -38,7 +42,8 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 env:
-  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release] ')) }}
+  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && (startsWith(github.event.head_commit.message, '[publish-release] ') || startsWith(github.event.head_commit.message, '[publish-release-debug] '))) }}
+  SYJ_RELEASE_DEBUG_SIGNING: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.debug_signing) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release-debug] ')) }}
   CORE_VERSION: v1.15.0-alpha.17
   CORE_REF: fcb5e9cd7eff1c0db45843c2e446783df2f7683e
   GO_VERSION: '1.27.4'
@@ -69,10 +74,14 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/dev ]] || { echo "Official release must be built from dev"; exit 1; }
           APP_RELEASE_TAG="$(python3 scripts/prepare-release.py preflight)"
-          [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_LOCAL_PROPERTIES_BASE64" ]] || {
-            echo "Configure RELEASE_KEYSTORE_BASE64 and RELEASE_LOCAL_PROPERTIES_BASE64 first"
-            exit 1
-          }
+          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
+            echo "::warning::Release variant with temporary Android Debug signing explicitly requested. Not a production signing key."
+          else
+            [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_LOCAL_PROPERTIES_BASE64" ]] || {
+              echo "Configure RELEASE_KEYSTORE_BASE64 and RELEASE_LOCAL_PROPERTIES_BASE64 first"
+              exit 1
+            }
+          fi
           if gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh release view "$APP_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true || {
               echo "Refusing to overwrite an existing published app release"
@@ -321,8 +330,18 @@ jobs:
           set -euo pipefail
           umask 077
           trap 'rm -f app/release.keystore' EXIT
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
-          test -s app/release.keystore
+          if [[ "$SYJ_RELEASE_DEBUG_SIGNING" == true ]]; then
+            unset LOCAL_PROPERTIES
+            mkdir -p "$HOME/.android"
+            if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+              keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype JKS \
+                -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+                -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+            fi
+          else
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            test -s app/release.keystore
+          fi
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleOtherRelease
       - name: Collect verified release assets
@@ -355,6 +374,7 @@ jobs:
             if [[ -z "$expected_cert" ]]; then expected_cert="$cert"; else test "$expected_cert" == "$cert"; fi
           done
           (cd release-assets && sha256sum -c SHA256SUMS)
+          printf '\n### APK 签名证书 SHA-256\n\n%s\n' "$expected_cert" >> release-notes.md
       - name: Publish complete official release
         if: env.PUBLISH_RELEASE == 'true'
         shell: bash

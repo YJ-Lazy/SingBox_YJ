@@ -98,7 +98,9 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(
+                if (System.getenv("SYJ_RELEASE_DEBUG_SIGNING") == "true") "debug" else "release",
+            )
             vcsInfo.include = false
         }
     }

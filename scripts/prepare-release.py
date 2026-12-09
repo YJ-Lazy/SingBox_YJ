@@ -52,6 +52,8 @@ def preflight():
 
 def collect():
     version, code, notes = release_info()
+    debug_signing = os.environ.get("SYJ_RELEASE_DEBUG_SIGNING") == "true"
+    signing_label = "Release 构建 / 临时 Debug 签名" if debug_signing else "Release 构建 / 正式签名"
     dest = ROOT / "release-assets"
     dest.mkdir(exist_ok=False)
     descriptions = {}
@@ -78,7 +80,7 @@ def collect():
                 for name in HELPERS:
                     require(f"lib/{arch}/{name}" in apk.namelist(), f"Missing APK Root component: {arch}/{name}")
         copy(apks[0], f"SingBox_YJ-v{version}-{abi}.apk",
-             "Android 正式签名安装包（ARM64）" if abi == "arm64-v8a" else "Android 正式签名安装包（全架构）")
+             signing_label + ("（ARM64）" if abi == "arm64-v8a" else "（全架构）"))
     copy(module, f"singbox-yj-enhance-{prop['version']}.zip", "Root 管理器安装模块；需要 Zygisk Next，安装后手动重启")
     for name in CORE_FILES:
         src = ROOT / "release-core" / name
@@ -101,6 +103,7 @@ def collect():
         archive.write(ROOT / "docs/root-backend.md", "root-backend.md")
     descriptions[root_name] = "五种 Root 模式原生内核和辅助组件（四种 ABI；不是可安装模块）"
     metadata = {"version_code": code, "version_name": version,
+                "signing_type": "debug" if debug_signing else "release",
                 "module_version": prop["version"], "module_id": prop["id"],
                 "vpn_core_version": os.environ["CORE_VERSION"], "vpn_core_revision": os.environ["CORE_REF"],
                 "root_backend_version": tag, "root_backend_upstream_apk_sha256": upstream_digest,
@@ -112,6 +115,7 @@ def collect():
     (dest / "SHA256SUMS").write_text(sums)
     descriptions["SHA256SUMS"] = "全部发布附件的 SHA-256 校验清单"
     lines = [f"# SingBox_YJ v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
+             f"- APK 签名：{signing_label}",
              f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
              f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
              f"- Root 后端：AsteriskBOX {tag}（含独立 sing-box 可执行文件及辅助组件）",
@@ -124,6 +128,10 @@ def collect():
     lines += ["", "普通用户直接安装对应 APK；模块仅在需要 DNS 增强时安装。内核附件用于开发、构建及复用。", "",
               "APK 未套 ZIP；模块 ZIP 和 Root 后端资源包各自独立。", "",
               "本次发布通过构建、签名及文件校验；真机兼容性以实际测试结果为准。", ""]
+    if debug_signing:
+        lines += ["## 临时 Debug 签名说明", "",
+                  "此版本按要求使用 Android Debug 签名，而非长期生产签名；APK 仍为 Release 构建。",
+                  "此签名不保证与以往 Debug 构建或未来正式签名一致。若签名不一致，更新前请备份配置并卸载旧版；不建议作为长期生产分发方案。", ""]
     (ROOT / "release-notes.md").write_text("\n".join(lines), encoding="utf-8")
     require(len(descriptions) == 11, "Unexpected number of release assets")
 

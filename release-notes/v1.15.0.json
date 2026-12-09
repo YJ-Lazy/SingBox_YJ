@@ -1,7 +1,7 @@
 {
   "version": "1.15.0",
   "version_code": 756,
-  "APK_NOTES": "首次 SingBox_YJ 正式发布（应用版本 1.15.0）。\n- 保留 SFA 原生 Material 3 界面、配置导入、订阅和策略组。\n- 接入 Root TUN、TPROXY、TUN2SOCKS、eBPF、BPF2SOCKS 五种模式及原有 VPN。\n- 增加 Cron 定时控制、热点接口设置、独立 service.d 开机脚本。\n- 修复启动和 LSPosed 未授权查询异常；Root 模式无需 LSPosed。\n- Root 模式为实验性适配，构建通过不等同于真机验证。",
+  "APK_NOTES": "首次 SingBox_YJ 正式发布（应用版本 1.15.0）。\n- 保留 SFA 原生 Material 3 界面、配置导入、订阅和策略组。\n- 接入 Root TUN、TPROXY、TUN2SOCKS、eBPF、BPF2SOCKS 五种模式及原有 VPN。\n- 增加 Cron 定时控制、热点接口设置、独立 service.d 开机脚本。\n- 修复启动和 LSPosed 未授权查询异常；Root 模式无需 LSPosed。\n- Root 模式为实验性适配，构建通过不等同于真机验证。\n- 此次按要求使用临时 Debug 签名；APK 为 Release 构建。签名可能与旧安装不一致，请先备份配置。",
   "MODULE_NOTES": "SingBox YJ Enhance 初始版本 syj-1.0.0，独立模块 ID zygisk-next-singbox-yj-enhance，基于 AsteriskEnhance 源码构建。增加 SingBox_YJ 后端身份检查，保留 DNS 增强能力。需 Zygisk Next，安装后手动重启；不能与原版 AsteriskEnhance 同时使用。可选安装，默认关闭。",
   "CORE_NOTES": "VPN 内核复用已发布的 sing-box v1.15.0-alpha.17 libbox（fcb5e9cd7eff1c0db45843c2e446783df2f7683e），本次无内核版本变化，仍为上游预发布内核，不代表上游稳定版。Root 后端复用 AsteriskBOX v1.2.4 的 reF1nd sing-box 可执行文件及 asteriskd、hev-socks5-tunnel、bpf2socks、bpfmatcher 等组件；无变化。提供四 ABI 内核及校验清单。"
 }
