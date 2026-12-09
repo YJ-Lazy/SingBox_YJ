@@ -25,6 +25,22 @@ internal class RootDaemonSession(
     private var process: java.lang.Process? = null
     @Volatile private var pid = -1
     private val mode = JSONObject(config.readText()).getString("mode")
+    private val protocolVersion = 2
+    @Volatile private var startupResult = ""
+    private val phases = setOf("validating", "acquiring", "starting", "applying-rules",
+        "running", "stopping", "stopped", "failed", "paused")
+
+    // Report protocol tokens, not raw profile contents, secrets or URLs.
+    private fun token(value: Any?): String? = (value as? String)
+        ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) && it != "null" }
+    private fun resultCode(json: JSONObject?): String? = token(json?.optJSONObject("result")?.opt("code"))
+    private fun failureDetail(snapshot: JSONObject): String {
+        val error = snapshot.optJSONObject("error")
+        return listOfNotNull(token(error?.opt("component")), token(error?.opt("code")),
+            error?.opt("exitCode")?.let { (it as? Number)?.toInt()?.let { n -> "exit=$n" } },
+            error?.opt("signal")?.let { (it as? Number)?.toInt()?.let { n -> "signal=$n" } })
+            .joinToString(" / ").ifBlank { "backend reported failure without error detail" }
+    }
 
     // Process.isAlive and timed Process.waitFor are Android API 26 methods.
     // Use exitValue (available on API 24 and older) and a monotonic clock
@@ -64,7 +80,7 @@ internal class RootDaemonSession(
 
     private fun Result.snapshot(): JSONObject? {
         val reply = json ?: return null
-        if (reply.optInt("protocolVersion") != 1) return null
+        if (reply.optInt("protocolVersion") != protocolVersion) return null
         return reply.optJSONObject("result")?.optJSONObject("snapshot")
     }
 
@@ -74,8 +90,13 @@ internal class RootDaemonSession(
             // asteriskd intentionally uses one global abstract socket and a
             // shared rule catalog. If ANY supervisor exists, refuse to start.
             val preflight = command("status")
-            check(preflight.exit == 3 && preflight.json?.optJSONObject("result")?.optString("code") == "not_running") {
-                "Another Asterisk root service is active or supervisor preflight failed"
+            check(preflight.json?.optInt("protocolVersion") == protocolVersion) {
+                "Root control protocol mismatch: expected v$protocolVersion, received " +
+                    (preflight.json?.optInt("protocolVersion") ?: "no JSON response") + " (exit " + preflight.exit + ")"
+            }
+            check(preflight.exit == 3 && resultCode(preflight.json) == "not_running") {
+                "Root preflight failed: " + (resultCode(preflight.json) ?: "invalid response") + " (exit " + preflight.exit +
+                    "). Stop any other active AsteriskBOX service first."
             }
             owner.linkToDeath(this, 0)
             check(owner.isBinderAlive)
@@ -92,9 +113,16 @@ internal class RootDaemonSession(
                     child.inputStream.bufferedReader().use { reader ->
                         pid = reader.readLine()?.trim()?.toIntOrNull() ?: -1
                         pidReady.countDown()
-                        // Upstream writes structured logs to the private
-                        // logPath. Drain this stream without logging config.
-                        while (reader.readLine() != null) Unit
+                        // Save only machine-readable result codes for the UI;
+                        // upstream core and helper logs stay in the private log directory.
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.length <= 65536) {
+                                runCatching { JSONObject(line) }.getOrNull()?.let { reply ->
+                                    resultCode(reply)?.let { startupResult = it }
+                                }
+                            }
+                        }
                     }
                 } finally { pidReady.countDown() }
             }
@@ -104,17 +132,25 @@ internal class RootDaemonSession(
 
     override fun getStatus(): String {
         val child = synchronized(lock) { process } ?: return "stopped"
-        if (child.hasExited()) return "failed: Root supervisor exited (${child.exitValue()}); see tools/logs"
+        if (child.hasExited()) return "failed: Root supervisor exited (" + child.exitValue() +
+            ")" + (if (startupResult.isNotEmpty()) " / $startupResult" else "") + "; see private Root logs"
         val response = command("status")
-        if (response.exit == 3) return "starting"
-        val snapshot = response.snapshot() ?: throw IOException("Invalid Root supervisor response")
+        val code = resultCode(response.json)
+        if (response.json?.optInt("protocolVersion") != protocolVersion) {
+            throw IOException("Invalid Root control protocol (expected v$protocolVersion; exit " + response.exit + ")")
+        }
+        if (response.exit == 3 && code == "not_running") return "starting"
+        if (response.exit != 0 || code != "ok") {
+            throw IOException("Root status: " + (code ?: "invalid response") + " (exit " + response.exit + ")")
+        }
+        val snapshot = response.snapshot() ?: throw IOException("Root status response lacks a snapshot")
         check(snapshot.optInt("supervisorPid") == pid && snapshot.optString("mode") == mode &&
             snapshot.optString("owner") == "asteriskbox" && snapshot.optString("coreType") == "sing-box") {
             "Root supervisor ownership changed"
         }
-        val phase = snapshot.optString("phase")
-        return if (phase == "failed") "failed: " + (snapshot.optJSONObject("error")?.optString("message") ?: "backend failed")
-        else phase
+        val phase = token(snapshot.opt("phase"))
+        check(phase != null && phase in phases) { "Root status response contains an invalid phase" }
+        return if (phase == "failed") "failed: " + failureDetail(snapshot) else phase
     }
 
     override fun close() {

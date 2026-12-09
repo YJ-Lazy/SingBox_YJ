@@ -96,6 +96,7 @@ class RootDaemonService : Service() {
         var session: IRootDaemonSession? = null
         var targetSet = false
         var failure: String? = null
+        var stage = "prepare configuration"
         try {
             val prepared = withContext(Dispatchers.IO) {
                 Settings.dataStore.initialize()
@@ -121,19 +122,23 @@ class RootDaemonService : Service() {
             val scheduled = Settings.rootScheduleEnabled
             val monitor = requestedMonitor || (boot && scheduled)
             check(!monitor || scheduled) { "Enable scheduled control before entering standby" }
+            stage = "start Root supervisor"
             session = withContext(Dispatchers.IO) {
                 RootClient.bindService().startRootBackend(prepared.daemonConfig.absolutePath, owner, monitor)
             }
             val active = checkNotNull(session) { "Root backend returned no session" }
+            stage = "read Root supervisor status"
             var last = ""
             var transitionSince = android.os.SystemClock.elapsedRealtime()
             var observedResident = false
             while (!stopRequested.get()) {
                 val current = withContext(Dispatchers.IO) { active.status }
+                check(!current.isNullOrBlank() && current != "null") { "Root supervisor returned an empty status" }
                 if (current != last) {
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
                         if (current == "running") {
                             if (!targetSet) {
+                                stage = "connect Root core API"
                                 withContext(Dispatchers.IO) {
                                     val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(prepared.target))
                                     try { check(client.startedAt > 0) { "Root core API is not ready" } }
@@ -141,6 +146,7 @@ class RootDaemonService : Service() {
                                 }
                                 CommandTarget.setRootServer(prepared.target)
                                 targetSet = true
+                                stage = "read Root supervisor status"
                             }
                         } else if (targetSet) {
                             withContext(Dispatchers.IO) { CommandTarget.setRootServer(null) }
@@ -172,7 +178,7 @@ class RootDaemonService : Service() {
             }
         } catch (e: Exception) {
             if (!stopRequested.get()) {
-                failure = e.message ?: e.javaClass.simpleName
+                failure = stage + ": " + (e.message?.takeIf { it.isNotBlank() && it != "null" } ?: e.javaClass.simpleName)
                 Log.e("RootBackend", "Root service error", e)
             }
         } finally {

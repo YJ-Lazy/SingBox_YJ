@@ -189,7 +189,7 @@ internal object RootDaemonConfig {
             ServiceMode.ROOT_TUN2SOCKS -> obj(
                 "type" to "hev-socks5-tunnel", "executablePath" to executable("libhev-socks5-tunnel-cli.so"),
                 "socksHost" to "127.0.0.1", "socksPort" to capturePort, "tunnelName" to INTERFACE,
-                "mtu" to 1500, "ipv4Address" to "172.19.0.1", "ipv6Address" to if (ipv6) "fdfe:dcba:9876::1" else null,
+                "mtu" to 1500, "ipv4Address" to "172.19.0.1", "ipv6Address" to if (ipv6 || enhance) "fdfe:dcba:9876::1" else null,
                 "multiQueue" to true, "tcpFastOpen" to true,
                 "tcpReadWriteTimeoutMilliseconds" to 300000, "udpReadWriteTimeoutMilliseconds" to 60000)
             ServiceMode.ROOT_BPF2SOCKS -> obj(
