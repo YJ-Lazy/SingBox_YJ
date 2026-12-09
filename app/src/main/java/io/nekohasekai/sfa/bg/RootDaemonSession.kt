@@ -47,7 +47,7 @@ internal class RootDaemonSession(
         return reply.optJSONObject("result")?.optJSONObject("snapshot")
     }
 
-    fun start() {
+    fun start(monitor: Boolean = false) {
         synchronized(lock) {
             check(!closed.get())
             // asteriskd intentionally uses one global abstract socket and a
@@ -62,7 +62,7 @@ internal class RootDaemonSession(
             // as a shell argument; executable and config are positional args.
             val child = ProcessBuilder(
                 "/system/bin/sh", "-c", "echo \$\$; exec \"\$@\"",
-                "syj-root", daemon.absolutePath, "start", "--config", config.absolutePath,
+                "syj-root", daemon.absolutePath, if (monitor) "monitor" else "start", "--config", config.absolutePath,
             ).redirectErrorStream(true).start()
             process = child
             val pidReady = CountDownLatch(1)

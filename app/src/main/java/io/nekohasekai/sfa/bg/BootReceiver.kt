@@ -22,6 +22,10 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         GlobalScope.launch(Dispatchers.IO) {
             try {
+                Settings.dataStore.initialize()
+                // Root boot is explicitly managed by the separately installed
+                // service.d script. Do not auto-start a Root mode implicitly.
+                if (io.nekohasekai.sfa.constant.ServiceMode.isRoot(Settings.rootMode)) return@launch
                 if (Settings.startedByUser) {
                     CrashReportManager.refresh()
                     if (CrashReportManager.unreadCount.value > 0) {

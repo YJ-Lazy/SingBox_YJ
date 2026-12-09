@@ -33,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -41,6 +43,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Root modes keep the normal SFA service/status and command client UI.
  */
 class RootDaemonService : Service() {
+    companion object {
+        const val EXTRA_MONITOR = "syj_monitor"
+        const val EXTRA_BOOT = "syj_boot"
+        private val phaseState = MutableStateFlow("")
+        val phase = phaseState.asStateFlow()
+    }
     private val status = MutableLiveData(Status.Stopped)
     private lateinit var binder: ServiceBinder
     private lateinit var notification: ServiceNotification
@@ -70,7 +78,9 @@ class RootDaemonService : Service() {
         stopRequested.set(false)
         status.value = Status.Starting
         notification.show("SingBox_YJ", R.string.status_starting)
-        worker = scope.launch { runBackend() }
+        val boot = intent?.getBooleanExtra(EXTRA_BOOT, false) == true
+        val monitor = intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
+        worker = scope.launch { runBackend(boot, monitor) }
         return START_NOT_STICKY
     }
 
@@ -82,13 +92,17 @@ class RootDaemonService : Service() {
         // and perform the supervisor's normal owned-resource cleanup.
     }
 
-    private suspend fun runBackend() {
+    private suspend fun runBackend(boot: Boolean, requestedMonitor: Boolean) {
         var session: IRootDaemonSession? = null
         var targetSet = false
         var failure: String? = null
         try {
             val prepared = withContext(Dispatchers.IO) {
                 Settings.dataStore.initialize()
+                if (boot) {
+                    check(Settings.rootBootEnabled && ServiceMode.isRoot(Settings.rootMode)) { "Root boot disabled" }
+                    Settings.rebuildServiceMode()
+                }
                 check(Build.VERSION.SDK_INT >= 26) { "Root modes require Android 8 or newer" }
                 check(ServiceMode.isRoot(Settings.serviceMode)) { "Select a Root mode first" }
                 check(Application.connectivity.allNetworks.none {
@@ -101,38 +115,57 @@ class RootDaemonService : Service() {
                 RootDaemonConfig.prepare(this@RootDaemonService, Settings.serviceMode, content)
             }
             if (stopRequested.get()) return
+            val scheduled = Settings.rootScheduleEnabled
+            val monitor = requestedMonitor || (boot && scheduled)
+            check(!monitor || scheduled) { "Enable scheduled control before entering standby" }
             session = withContext(Dispatchers.IO) {
-                RootClient.bindService().startRootBackend(prepared.daemonConfig.absolutePath, owner)
+                RootClient.bindService().startRootBackend(prepared.daemonConfig.absolutePath, owner, monitor)
             }
             val active = checkNotNull(session) { "Root backend returned no session" }
-            withTimeout(65_000) {
-                while (!stopRequested.get()) {
-                    val phase = withContext(Dispatchers.IO) { active.status }
-                    if (phase == "running") break
-                    check(phase == "starting" || phase == "idle") { "Root backend: $phase" }
-                    delay(250)
-                }
-            }
-            if (stopRequested.get()) return
-            // Probe the actual authenticated local API before announcing
-            // Started. This is not the user's Remote Control mode.
-            withContext(Dispatchers.IO) {
-                val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(prepared.target))
-                try {
-                    check(client.startedAt > 0) { "Root core API is not ready" }
-                } finally { runCatching { client.disconnect() } }
-            }
-            if (stopRequested.get()) return
-            CommandTarget.setRootServer(prepared.target)
-            targetSet = true
-            status.value = Status.Started
-            Settings.startedByUser = true
-            notification.show("SingBox_YJ · " + prepared.mode.uppercase(), R.string.status_started)
-            notification.start()
+            var last = ""
+            var transitionSince = android.os.SystemClock.elapsedRealtime()
+            var observedResident = false
             while (!stopRequested.get()) {
+                val current = withContext(Dispatchers.IO) { active.status }
+                if (current != last) {
+                    if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
+                        if (current == "running") {
+                            if (!targetSet) {
+                                withContext(Dispatchers.IO) {
+                                    val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(prepared.target))
+                                    try { check(client.startedAt > 0) { "Root core API is not ready" } }
+                                    finally { runCatching { client.disconnect() } }
+                                }
+                                CommandTarget.setRootServer(prepared.target)
+                                targetSet = true
+                            }
+                        } else if (targetSet) {
+                            withContext(Dispatchers.IO) { CommandTarget.setRootServer(null) }
+                            targetSet = false
+                        }
+                        phaseState.value = current
+                        status.value = Status.Started // Resident supervisor stays stoppable.
+                        Settings.startedByUser = true
+                        runCatching { notification.close() }
+                        notification.show("SingBox_YJ · " + prepared.mode.uppercase(),
+                            if (current == "running") R.string.status_started else R.string.yj_schedule_standby)
+                        if (current == "running") notification.start()
+                        observedResident = true
+                        transitionSince = android.os.SystemClock.elapsedRealtime()
+                    } else {
+                        check(current in listOf("validating", "acquiring", "starting", "applying-rules", "stopping")) {
+                            "Root backend: $current"
+                        }
+                        if (last in listOf("running", "paused", "stopped")) transitionSince = android.os.SystemClock.elapsedRealtime()
+                        phaseState.value = current
+                        if (!observedResident) status.value = Status.Starting
+                    }
+                    last = current
+                }
+                if (current !in listOf("running", "paused", "stopped")) {
+                    check(android.os.SystemClock.elapsedRealtime() - transitionSince < 65_000) { "Root transition timed out: $current" }
+                }
                 delay(750)
-                val phase = withContext(Dispatchers.IO) { active.status }
-                if (phase != "running") throw IOException("Root backend: $phase")
             }
         } catch (e: Exception) {
             if (!stopRequested.get()) {
@@ -153,6 +186,7 @@ class RootDaemonService : Service() {
                 Settings.startedByUser = false
                 withContext(Dispatchers.IO) { runCatching { Settings.dataStore.flush() } }
                 failure?.let { message -> binder.broadcast { it.onServiceAlert(Alert.StartService.ordinal, message) } }
+                phaseState.value = ""
                 status.value = Status.Stopped
                 stopSelf()
             }

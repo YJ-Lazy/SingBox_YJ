@@ -36,6 +36,21 @@ internal object RootDaemonConfig {
 
     fun prepare(context: Context, mode: String, content: String): Prepared {
         val wireMode = ServiceMode.daemonMode(mode)
+        val shared = Settings.rootHotspotInterfaces.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct()
+        require(shared.all { it.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && it != "lo" }) {
+            "Hotspot interfaces must be exact interface names (for example ap0 or wlan1)"
+        }
+        val schedule = Settings.rootScheduleEnabled
+        if (schedule) {
+            require(listOf(Settings.rootStartCron, Settings.rootStopCron).all { cron ->
+                cron.trim().split(Regex("\\s+")).size == 5 && cron.matches(Regex("[0-9*/,\\-\\s]+"))
+            } && Settings.rootStartCron.trim() != Settings.rootStopCron.trim()) { "Invalid or conflicting five-field Cron expressions" }
+        }
+        val enhance = Settings.rootDnsEnhancement && mode in listOf(
+            ServiceMode.ROOT_TPROXY, ServiceMode.ROOT_TUN2SOCKS, ServiceMode.ROOT_BPF2SOCKS)
+        require(!enhance || mode != ServiceMode.ROOT_BPF2SOCKS || android.os.Build.VERSION.SDK_INT >= 33) {
+            "BPF2SOCKS DNS enhancement requires Android 13 or newer"
+        }
         val base = File(context.filesDir, "syj-root").apply { check(isDirectory || mkdirs()) }
         check(base.canonicalFile.parentFile == context.filesDir.canonicalFile)
         val dir = File(base, "session-" + java.util.UUID.randomUUID().toString()).apply { check(mkdir()) }
@@ -105,7 +120,10 @@ internal object RootDaemonConfig {
                 remove("platform")
                 remove("include_package")
                 remove("exclude_package")
-                if (!has("include_interface") && !has("exclude_interface")) put("include_interface", arr(listOf("lo")))
+                if (shared.isNotEmpty()) {
+                    require(!has("exclude_interface")) { "Remove profile exclude_interface before enabling hotspot sharing" }
+                    put("include_interface", arr((listOf("lo") + optJSONArray("include_interface").strings() + shared).distinct()))
+                } else if (!has("include_interface") && !has("exclude_interface")) put("include_interface", arr(listOf("lo")))
                 if (appPolicy != "global") {
                     require(!has("include_uid") && !has("exclude_uid")) { "Do not combine profile UID policy with app policy" }
                     if (included.isNotEmpty()) put("include_uid", arr(included))
@@ -128,7 +146,11 @@ internal object RootDaemonConfig {
                 "enabled" to true, "data_plane" to "cgroup", "dns_mode" to "hijack",
                 "ipv6" to ipv6, "bypass_private_address" to true,
                 "exclude_uid" to arr(excluded),
-            ).apply { if (included.isNotEmpty()) put("include_uid", arr(included)) })
+            ).apply { if (included.isNotEmpty()) put("include_uid", arr(included)) }).apply {
+                if (shared.isNotEmpty()) put("shared", obj("enabled" to true, "data_plane" to "packet_rewrite",
+                    "dns_mode" to "hijack", "interface" to arr(shared), "ipv6" to ipv6,
+                    "bypass_private_address" to true))
+            }
             else -> error("Unsupported Root mode")
         }
 
@@ -145,8 +167,21 @@ internal object RootDaemonConfig {
         )))
         // The Root executable owns actual network routing; retain the full
         // outbound/DNS/route configuration and do not rewrite the saved profile.
+        if (enhance) {
+            require(root.optJSONObject("dns") != null) { "DNS enhancement requires a DNS configuration" }
+            val route = root.optJSONObject("route") ?: JSONObject()
+            val rules = route.optJSONArray("rules").objects()
+            // AsteriskBOX puts a port-53 hijack rule ahead of its normal routing
+            // when local DNS is enabled. Restrict ours to the managed capture inbound.
+            route.put("rules", arr(listOf(obj("inbound" to arr(listOf(tag)), "port" to 53,
+                "action" to "hijack-dns")) + rules))
+            root.put("route", route)
+        }
         val coreConfig = File(dir, "config.json")
-        writePrivate(coreConfig, root.toString())
+        val coreContent = root.toString()
+        writePrivate(coreConfig, coreContent)
+        val generation = (java.nio.ByteBuffer.wrap(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(coreContent.toByteArray(Charsets.UTF_8))).long and Long.MAX_VALUE).coerceAtLeast(1L)
 
         val coreManaged = mode == ServiceMode.ROOT_TUN || mode == ServiceMode.ROOT_EBPF
         val wifiRule = obj("enabled" to false, "ssids" to arr(), "bssids" to arr())
@@ -174,10 +209,10 @@ internal object RootDaemonConfig {
             "logPath" to File(logs, "asteriskd.log").absolutePath,
             "core" to obj("workingDirectory" to work.absolutePath, "readinessTimeoutMilliseconds" to 45000, "ageSecretKey" to null),
             "network" to obj(
-                "enableIpv6" to ipv6, "disableSystemIpv6" to false, "enableLocalDns" to false,
+                "enableIpv6" to ipv6, "disableSystemIpv6" to false, "enableLocalDns" to enhance,
                 "enableFakeDns" to false, "fakeDnsIpv4Pool" to null, "ignoredInterfaces" to arr(),
                 "virtualInterfaces" to arr(if (mode == ServiceMode.ROOT_TUN2SOCKS) listOf(INTERFACE) else emptyList()),
-                "hotspotInterfaces" to arr(), "proxyPrivateCidrs" to arr(),
+                "hotspotInterfaces" to arr(if (mode == ServiceMode.ROOT_EBPF) emptyList() else shared), "proxyPrivateCidrs" to arr(),
                 "bypassPrivateCidrs" to arr(if (coreManaged) emptyList() else
                     listOf("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16") +
                         (if (ipv6) listOf("::1/128", "fc00::/7", "fe80::/10") else emptyList())),
@@ -188,13 +223,15 @@ internal object RootDaemonConfig {
             "modeOptions" to obj("transparentPort" to if (mode == ServiceMode.ROOT_TPROXY) capturePort else null,
                 "tunnelName" to if (mode == ServiceMode.ROOT_TUN) INTERFACE else null),
             "matcher" to null, "helper" to helper,
-            "serviceControl" to obj("enabled" to false,
-                "schedule" to obj("enabled" to false, "startCron" to "", "stopCron" to ""),
+            "serviceControl" to obj("enabled" to schedule,
+                "schedule" to obj("enabled" to schedule, "startCron" to if (schedule) Settings.rootStartCron.trim() else "",
+                    "stopCron" to if (schedule) Settings.rootStopCron.trim() else ""),
                 "wifi" to obj("enabled" to false, "connectStart" to wifiRule, "connectStop" to wifiRule,
                     "disconnectStart" to wifiRule, "disconnectStop" to wifiRule),
                 "keyguard" to obj("enabled" to false, "lockStart" to false, "lockStop" to false,
                     "unlockStart" to false, "unlockStop" to false)),
-            "dnsEnhancement" to null, "runtimeEventReceiver" to null)
+            "dnsEnhancement" to if (enhance) obj("required" to true, "consumerVersion" to 2,
+                "coreDnsGeneration" to generation) else null, "runtimeEventReceiver" to null)
         val daemonConfig = File(dir, "asteriskd.json")
         writePrivate(daemonConfig, daemon.toString())
         return Prepared(daemonConfig, RemoteServer(name = "Local Root", url = "127.0.0.1:$apiPort", secret = secret), wireMode)

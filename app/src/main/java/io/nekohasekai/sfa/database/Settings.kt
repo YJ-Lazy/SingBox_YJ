@@ -44,6 +44,12 @@ object Settings {
     var rootMode by dataStore.string(SettingsKey.ROOT_MODE) {
         if (legacyRootTunEnabled) ServiceMode.ROOT_TUN else ServiceMode.NORMAL
     }
+    var rootScheduleEnabled by dataStore.boolean("yj_schedule_enabled") { false }
+    var rootStartCron by dataStore.string("yj_start_cron") { "0 7 * * *" }
+    var rootStopCron by dataStore.string("yj_stop_cron") { "0 23 * * *" }
+    var rootHotspotInterfaces by dataStore.string("yj_hotspot_interfaces") { "" }
+    var rootBootEnabled by dataStore.boolean("yj_boot_enabled") { false }
+    var rootDnsEnhancement by dataStore.boolean("yj_dns_enhancement") { false }
     var startedByUser by dataStore.boolean(SettingsKey.STARTED_BY_USER)
 
     var updateSource by dataStore.string(SettingsKey.UPDATE_SOURCE) { "github" }

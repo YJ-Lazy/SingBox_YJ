@@ -736,4 +736,23 @@
     <string name="yj_root_bpf2socks">Root BPF2SOCKS</string>
     <string name="yj_root_bpf_description">依赖设备内核支持，不会静默降级。</string>
     <string name="yj_root_backend_description">Root 模式使用 AsteriskBOX 后端。请先停止其他 VPN 或 Asterisk 客户端，停止服务后切换。仅需 Root 权限，无需 LSPosed。</string>
+    <string name="yj_root_extra">Root 自动化与共享</string>
+    <string name="yj_schedule">定时控制</string>
+    <string name="yj_start_cron">启动 Cron</string>
+    <string name="yj_stop_cron">停止 Cron</string>
+    <string name="yj_schedule_help">五字段 Cron，按设备本地时间执行。需保持服务运行或定时待机；手动停止将退出定时控制。</string>
+    <string name="yj_hotspot">热点 / 共享接口</string>
+    <string name="yj_hotspot_help">逗号分隔实际接口名称，例如 ap0、wlan1。留空不接管共享流量。</string>
+    <string name="yj_dns_enhance">应用 DNS 增强</string>
+    <string name="yj_dns_help">可选 AsteriskEnhance，需 Zygisk Next，适用于支持的 Root 模式。安装模块后需重启。</string>
+    <string name="yj_root_saved">设置已保存</string>
+    <string name="yj_root_save">保存 Root 设置</string>
+    <string name="yj_schedule_monitor">进入定时待机</string>
+    <string name="yj_schedule_standby">定时待机</string>
+    <string name="yj_root_boot">开机自启（Root）</string>
+    <string name="yj_boot_help">安装独立 service.d 脚本，解锁后启动当前 Root 配置；启用定时控制时进入待机。</string>
+    <string name="yj_module_status">模块状态</string>
+    <string name="yj_module_install">安装 DNS 模块</string>
+    <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 AsteriskEnhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
+    <string name="yj_root_module_reboot">模块安装完成，请在合适时手动重启，检查模块状态后再启用 DNS 增强。</string>
 </resources>

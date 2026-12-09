@@ -198,7 +198,7 @@ class RootServer : RootService() {
             return RootShellSession(session)
         }
 
-        override fun startRootBackend(configPath: String?, owner: IBinder?): IRootDaemonSession {
+        override fun startRootBackend(configPath: String?, owner: IBinder?, monitor: Boolean): IRootDaemonSession {
             try {
                 val config = File(requireNotNull(configPath)).canonicalFile
                 val dir = File(filesDir, "syj-root").canonicalFile
@@ -217,7 +217,7 @@ class RootServer : RootService() {
                     }
                     rootBackend = session
                     try {
-                        session.start()
+                        session.start(monitor)
                         session
                     } catch (e: Throwable) {
                         session.close()

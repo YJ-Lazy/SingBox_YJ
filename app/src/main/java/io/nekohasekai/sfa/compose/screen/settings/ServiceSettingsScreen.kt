@@ -260,6 +260,8 @@ fun ServiceSettingsScreen(
             )
         }
 
+        RootExtraSettings(rootMode, serviceStatus)
+
         // VPN Section
         Spacer(modifier = Modifier.height(16.dp))
 

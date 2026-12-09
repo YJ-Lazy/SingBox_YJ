@@ -807,6 +807,8 @@ class MainActivity :
             )
         }
 
+        val rootPhase by io.nekohasekai.sfa.bg.RootDaemonService.phase.collectAsState()
+        val rootStandby = rootPhase.isNotEmpty() && rootPhase != "running"
         val remoteServer by RemoteControlManager.remoteServer.collectAsState()
         val remoteConnected by RemoteControlManager.isConnected.collectAsState()
         val remoteStartedAt by RemoteControlManager.startedAt.collectAsState()
@@ -819,8 +821,8 @@ class MainActivity :
         }
         val dashboardUiState by dashboardViewModel.uiState.collectAsState()
 
-        LaunchedEffect(currentServiceStatus) {
-            dashboardViewModel.updateServiceStatus(currentServiceStatus)
+        LaunchedEffect(currentServiceStatus, rootStandby) {
+            dashboardViewModel.updateServiceStatus(if (rootStandby && currentServiceStatus == Status.Started) Status.Stopped else currentServiceStatus)
         }
 
         if (dashboardUiState.showDeprecatedDialog && dashboardUiState.deprecatedNotes.isNotEmpty()) {
@@ -928,7 +930,7 @@ class MainActivity :
                 null
             }
 
-        val statusTargetActive = remoteServer != null || currentServiceStatus == Status.Started
+        val statusTargetActive = remoteServer != null || (currentServiceStatus == Status.Started && !rootStandby)
         val subscribeStatus = {
             tailscaleStatusViewModel.subscribe()
             usbIPStatusViewModel?.subscribe()
@@ -960,7 +962,7 @@ class MainActivity :
             }
         }
         val showGroupsInNav = dashboardUiState.hasGroups
-        val connectionsAvailable = if (isRemote) remoteConnected else currentServiceStatus == Status.Started
+        val connectionsAvailable = if (isRemote) remoteConnected else currentServiceStatus == Status.Started && !rootStandby
 
         val railScreens =
             buildList {
@@ -1198,7 +1200,7 @@ class MainActivity :
                                             }
                                             currentServiceStatus == Status.Started -> {
                                                 Text(
-                                                    text = stringResource(R.string.status_started),
+                                                    text = stringResource(if (rootStandby) R.string.yj_schedule_standby else R.string.status_started),
                                                     style = MaterialTheme.typography.labelLarge,
                                                 )
                                             }
