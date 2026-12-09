@@ -263,11 +263,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Set up Android SDK for Root core
+        if: steps.root-core.outputs.ready != 'true'
+        uses: android-actions/setup-android@v3
       - name: Compile isolated Root core with Clash API
         if: steps.root-core.outputs.ready != 'true'
         shell: bash
         run: |
           set -euo pipefail
+          command -v sdkmanager >/dev/null || { echo '::error::Android SDK command-line tools not available'; exit 1; }
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$ROOT_CORE_NDK"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ROOT_CORE_NDK"
           test -d "$ANDROID_NDK_HOME"
