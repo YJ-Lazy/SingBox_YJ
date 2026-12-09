@@ -801,14 +801,15 @@ fun AppSettingsScreen(
             ),
         ) {
             Column {
-                val isFDroid = UpdateSource.fromString(currentSource) == UpdateSource.FDROID
+                val isFDroid = UpdateSource.FDROID in Vendor.updateSources &&
+                    UpdateSource.fromString(currentSource) == UpdateSource.FDROID
                 val updateItemCount =
                     run {
                         var count = 0
                         if (Vendor.updateSources.size > 1) {
                             count += 1
                         }
-                        if (Vendor.hasCustomUpdate) {
+                        if (Vendor.hasCustomUpdate && Vendor.updateSources.size > 1) {
                             count += 1
                         }
                         if (Vendor.hasCustomUpdate && !isFDroid) {
@@ -880,7 +881,7 @@ fun AppSettingsScreen(
                     )
                 }
 
-                if (Vendor.hasCustomUpdate) {
+                if (Vendor.hasCustomUpdate && Vendor.updateSources.size > 1) {
                     ListItem(
                         headlineContent = {
                             Text(

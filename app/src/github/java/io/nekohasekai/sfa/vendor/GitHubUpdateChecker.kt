@@ -5,7 +5,6 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.update.UpdateInfo
-import io.nekohasekai.sfa.update.UpdateTrack
 import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -15,7 +14,9 @@ import java.io.Closeable
 class GitHubUpdateChecker : Closeable {
     companion object {
         private const val RELEASES_URL = "https://api.github.com/repos/YJ-Lazy/SingBox_YJ/releases"
+        private const val WEB_REPO = "https://github.com/YJ-Lazy/SingBox_YJ"
         private const val METADATA_FILENAME = "SingBox_YJ-version-metadata.json"
+        private val APP_RELEASE_TAG = Regex("""v\d+\.\d+\.\d+""")
     }
 
     private val client = Libbox.newHTTPClient().apply {
@@ -25,7 +26,9 @@ class GitHubUpdateChecker : Closeable {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun checkUpdate(track: UpdateTrack, githubToken: String): UpdateInfo? {
+    fun checkUpdate(githubToken: String): UpdateInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+
         val request = client.newRequest()
         request.setURL("$RELEASES_URL?per_page=100")
         request.setHeader("Accept", "application/vnd.github+json")
@@ -34,51 +37,46 @@ class GitHubUpdateChecker : Closeable {
             request.setHeader("Authorization", "Bearer $token")
         }
         request.setUserAgent(HTTPClient.userAgent)
-        val content = request.execute().content.unwrap
-        val releases = json.decodeFromString<List<GitHubRelease>>(content)
+        val releases = json.decodeFromString<List<GitHubRelease>>(request.execute().content.unwrap)
         val release = releases.filter {
-            !it.draft && !it.tagName.startsWith("core-") &&
-                (track != UpdateTrack.STABLE || !it.prerelease) &&
-                it.assets.any { asset -> asset.name == METADATA_FILENAME } &&
-                it.assets.any { asset -> asset.name.endsWith(".apk") }
+            !it.draft && !it.prerelease && APP_RELEASE_TAG.matches(it.tagName) &&
+                Libbox.compareSemver(it.version, BuildConfig.VERSION_NAME) &&
+                it.asset(METADATA_FILENAME) != null && it.apkAsset() != null
         }.reduceOrNull { best, candidate ->
             if (Libbox.compareSemver(candidate.version, best.version)) candidate else best
         } ?: return null
-        if (!Libbox.compareSemver(release.version, BuildConfig.VERSION_NAME)) {
+        val apk = release.apkAsset() ?: return null
+        val metadata = downloadMetadata(release.asset(METADATA_FILENAME) ?: return null)
+        if (metadata.versionName != release.version || metadata.versionCode <= BuildConfig.VERSION_CODE) {
             return null
         }
-        val metadata = downloadMetadata(release) ?: return null
-
-        val isLegacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-        val apkAsset = release.assets.find { asset ->
-            asset.name.endsWith(".apk") &&
-                !asset.name.contains("play") &&
-                asset.name.contains("legacy-android-5") == isLegacy
-        }
-
         return UpdateInfo(
             versionCode = metadata.versionCode,
             versionName = release.version,
-            downloadUrl = apkAsset?.browserDownloadUrl ?: release.htmlUrl,
-            releaseUrl = release.htmlUrl,
+            downloadUrl = apk.browserDownloadUrl,
+            releaseUrl = "$WEB_REPO/releases/tag/${release.tagName}",
             releaseNotes = release.body,
-            isPrerelease = release.prerelease,
-            fileSize = apkAsset?.size ?: 0,
+            isPrerelease = false,
+            fileSize = apk.size,
         )
     }
 
-    private fun downloadMetadata(release: GitHubRelease): VersionMetadata? {
-        val metadataAsset = release.assets.find { it.name == METADATA_FILENAME }
-            ?: return null
+    private fun GitHubRelease.asset(filename: String): GitHubAsset? = assets.firstOrNull {
+        it.name == filename && it.size > 0 &&
+            it.browserDownloadUrl == "$WEB_REPO/releases/download/$tagName/$filename"
+    }
 
+    private fun GitHubRelease.apkAsset(): GitHubAsset? {
+        val filename = "SingBox_YJ-$tagName"
+        val arm64Only = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
+        return (if (arm64Only) asset("$filename-arm64-v8a.apk") else null) ?: asset("$filename-universal.apk")
+    }
+
+    private fun downloadMetadata(asset: GitHubAsset): VersionMetadata {
         val request = client.newRequest()
-        request.setURL(metadataAsset.browserDownloadUrl)
+        request.setURL(asset.browserDownloadUrl)
         request.setUserAgent(HTTPClient.userAgent)
-
-        val response = request.execute()
-        val content = response.content.unwrap
-
-        return json.decodeFromString<VersionMetadata>(content)
+        return json.decodeFromString<VersionMetadata>(request.execute().content.unwrap)
     }
 
     override fun close() {
@@ -88,11 +86,9 @@ class GitHubUpdateChecker : Closeable {
     @Serializable
     data class GitHubRelease(
         @SerialName("tag_name") val tagName: String = "",
-        val name: String = "",
         val body: String? = null,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
-        @SerialName("html_url") val htmlUrl: String = "",
         val assets: List<GitHubAsset> = emptyList(),
     ) {
         val version: String get() = tagName.removePrefix("v")
@@ -108,5 +104,6 @@ class GitHubUpdateChecker : Closeable {
     @Serializable
     data class VersionMetadata(
         @SerialName("version_code") val versionCode: Int = 0,
+        @SerialName("version_name") val versionName: String = "",
     )
 }

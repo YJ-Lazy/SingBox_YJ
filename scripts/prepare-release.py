@@ -92,55 +92,8 @@ def collect():
     source = (ROOT / "scripts/prepare-root-backend.py").read_text()
     tag = re.search(r'^TAG = "([^"]+)"$', source, re.M).group(1)
     upstream_digest = re.search(r'^SHA256 = "([a-f0-9]{64})"$', source, re.M).group(1)
-    root_recipe = re.search(r'^ROOT_CORE_RECIPE = "([^"]+)"
-    with zipfile.ZipFile(dest / root_name, "w", zipfile.ZIP_DEFLATED) as archive:
-        for abi in ABIS:
-            for name in HELPERS:
-                binary = ROOT / "app/src/main/jniLibs" / abi / name
-                require(binary.is_file() and binary.read_bytes().startswith(b"\x7fELF"), f"Missing Root backend {abi}/{name}")
-                archive.write(binary, f"{abi}/{name}")
-        archive.writestr("SOURCE.txt", f"AsteriskBOX {tag}\nhttps://github.com/Asterisk4Magisk/AsteriskBOX/tree/{tag}\nUpstream APK SHA256: {upstream_digest}\n")
-        archive.write(ROOT / "docs/root-backend.md", "root-backend.md")
-        archive.write(ROOT / "root-core-release/build-info.json", "ROOT_CORE_BUILD_INFO.json")
-    descriptions[root_name] = "五种 Root 模式原生内核和辅助组件（四种 ABI；不是可安装模块）"
-    metadata = {"version_code": code, "version_name": version,
-                "signing_type": "debug" if debug_signing else "release",
-                "module_version": prop["version"], "module_id": prop["id"],
-                "vpn_core_version": os.environ["CORE_VERSION"], "vpn_core_revision": os.environ["CORE_REF"],
-                "root_backend_version": tag, "root_backend_upstream_apk_sha256": upstream_digest,
-                "root_core_release_tag": os.environ["ROOT_CORE_TAG"], "root_core_recipe": root_recipe,
-                "source_commit": os.environ["GITHUB_SHA"]}
-    metadata_name = "SingBox_YJ-version-metadata.json"
-    (dest / metadata_name).write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
-    descriptions[metadata_name] = "应用及组件版本信息"
-    sums = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(dest.iterdir()))
-    (dest / "SHA256SUMS").write_text(sums)
-    descriptions["SHA256SUMS"] = "全部发布附件的 SHA-256 校验清单"
-    lines = [f"# SingBox_YJ v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
-             f"- APK 签名：{signing_label}",
-             f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
-             f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
-             f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、支持 Clash API 的 Root 动态库及辅助组件）",
-             f"- 源码提交：{os.environ['GITHUB_SHA']}", "",
-             "## APK 更新备注", "", notes["APK_NOTES"], "",
-             "## 模块更新备注", "", notes["MODULE_NOTES"], "",
-             "## 内核更新备注", "", notes["CORE_NOTES"], "",
-             "## 下载文件及用途", "", "| 文件 | 用途 |", "| --- | --- |"]
-    lines += [f"| `{name}` | {desc} |".replace("\\`", "`") for name, desc in descriptions.items()]
-    lines += ["", "普通用户直接安装对应 APK；模块仅在需要 DNS 增强时安装。内核附件用于开发、构建及复用。", "",
-              "APK 未套 ZIP；模块 ZIP 和 Root 后端资源包各自独立。", "",
-              "本次发布通过构建、签名及文件校验；真机兼容性以实际测试结果为准。", ""]
-    if debug_signing:
-        lines += ["## 临时 Debug 签名说明", "",
-                  "此版本按要求使用 Android Debug 签名，而非长期生产签名；APK 仍为 Release 构建。",
-                  "此签名不保证与以往 Debug 构建或未来正式签名一致。若签名不一致，更新前请备份配置并卸载旧版；不建议作为长期生产分发方案。", ""]
-    (ROOT / "release-notes.md").write_text("\n".join(lines), encoding="utf-8")
-    require(len(descriptions) == 11, "Unexpected number of release assets")
-
-if __name__ == "__main__":
-    require(len(sys.argv) == 2 and sys.argv[1] in ("preflight", "collect"), "Specify preflight or collect")
-    (preflight if sys.argv[1] == "preflight" else collect)()
-, source, re.M).group(1)
+    root_recipe = os.environ["ROOT_CORE_RECIPE"]
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", root_recipe), "Invalid Root core recipe")
     root_name = f"root-backend-AsteriskBOX-{tag}-{root_recipe}.zip"
     with zipfile.ZipFile(dest / root_name, "w", zipfile.ZIP_DEFLATED) as archive:
         for abi in ABIS:
@@ -167,7 +120,7 @@ if __name__ == "__main__":
              f"- APK 签名：{signing_label}",
              f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
              f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",
-             f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、Root 动态库及辅助组件）",
+             f"- Root 后端：AsteriskBOX {tag}（含独立 CLI 启动器、支持 Clash API 的 Root 动态库及辅助组件）",
              f"- 源码提交：{os.environ['GITHUB_SHA']}", "",
              "## APK 更新备注", "", notes["APK_NOTES"], "",
              "## 模块更新备注", "", notes["MODULE_NOTES"], "",
@@ -180,7 +133,7 @@ if __name__ == "__main__":
     if debug_signing:
         lines += ["## 临时 Debug 签名说明", "",
                   "此版本按要求使用 Android Debug 签名，而非长期生产签名；APK 仍为 Release 构建。",
-                  "此签名不保证与以往 Debug 构建或未来正式签名一致。若签名不一致，更新前请备份配置并卸载旧版；不建议作为长期生产分发方案。", ""]
+                  "此签名不保证与以往 Debug 构建或未来正式签名一致。如遇签名冲突，请保留旧版并先备份配置；此 APK 不能直接覆盖不同签名的旧版。", ""]
     (ROOT / "release-notes.md").write_text("\n".join(lines), encoding="utf-8")
     require(len(descriptions) == 11, "Unexpected number of release assets")
 

@@ -1,7 +1,9 @@
 package io.nekohasekai.sfa.vendor
 
 import android.content.Context
+import android.content.pm.PackageManager
 import io.nekohasekai.sfa.Application
+import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.bg.RootClient
 import io.nekohasekai.sfa.database.Settings
@@ -45,7 +47,24 @@ object ApkInstaller {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun verifyUpdate(context: Context, apkFile: File) {
+        val manager = context.packageManager
+        val flags = PackageManager.GET_SIGNATURES
+        val installed = manager.getPackageInfo(context.packageName, flags)
+        val candidate = manager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            ?: error("Could not read update APK")
+        require(candidate.packageName == context.packageName && candidate.versionCode > BuildConfig.VERSION_CODE) {
+            "The APK is not a newer SingBox_YJ update"
+        }
+        val signing = installed.signatures?.toSet().orEmpty()
+        require(signing.isNotEmpty() && signing == candidate.signatures?.toSet().orEmpty()) {
+            "Update certificate does not match the installed app. Keep the installed app and back up your configuration."
+        }
+    }
+
     suspend fun install(context: Context, apkFile: File, method: InstallMethod = getConfiguredMethod()) {
+        verifyUpdate(context, apkFile)
         stopServiceIfRunning()
         when (method) {
             InstallMethod.SHIZUKU -> ShizukuInstaller.install(apkFile)
