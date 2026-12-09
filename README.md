@@ -8,6 +8,14 @@ The upstream configuration, profiles, subscriptions, proxy groups and VPN servic
 
 The Debug workflow restores the verified, versioned `libbox.aar` from this repository's Releases. If no matching core exists, it builds only missing libraries and publishes the merged and per-ABI AARs with SHA256SUMS as a permanent core release. The tag identifies the exact upstream revision, Go/NDK versions and binding recipe. App-only updates reuse the published AAR. Core releases are not app update releases. arm64-v8a and universal Debug APKs are uploaded separately without ZIP wrapping. No upstream signing secrets are required.
 
+## Official releases / 正式版发布
+
+Official releases are opt-in: run **Build APKs and publish official releases** on dev with `publish_release=true`. Set a stable application version and increment VERSION_CODE in version.properties. Fill all three notes (`apk_notes`, `module_notes`, `core_notes`), explicitly stating unchanged components where appropriate. Debug pushes never publish app releases.
+
+Configure repository Actions secrets `RELEASE_KEYSTORE_BASE64` (base64 of the persistent release keystore) and `RELEASE_LOCAL_PROPERTIES_BASE64` (base64 of a Java properties file containing KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS). Do not commit keys or passwords. Reuse the same signing key for subsequent updates.
+
+A release must include both signed standalone APKs, the separately installable SingBox YJ Enhance ZIP, all five libbox AARs, the four-ABI Root backend archive, version metadata and SHA256SUMS. Notes list component versions, changes, and file purposes. The draft remains unpublished if any build, signature check, checksum, or upload fails. The published core-only release remains available for reuse; new core-only releases do not replace the latest application release.
+
 ## Documentation
 
 https://sing-box.sagernet.org/installation/clients/sfa/
