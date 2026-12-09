@@ -65,6 +65,19 @@ internal object RootDaemonConfig {
         executable("libasteriskd.so")
         val core = executable("libsing-box.so")
         val root = JSONObject(content)
+        // Root CLI uses sing-box 1.15, which requires explicit HTTP clients
+        // for legacy Clash UI download detours. Never mutate the saved profile.
+        root.optJSONObject("experimental")?.optJSONObject("clash_api")?.let { clash ->
+            val legacyDetour = clash.optString("external_ui_download_detour", "")
+            clash.remove("external_ui_download_detour")
+            val currentClient = clash.opt("external_ui_http_client")
+            val hasClient = currentClient != null && currentClient != JSONObject.NULL &&
+                !(currentClient is String && currentClient.isBlank()) &&
+                !(currentClient is JSONObject && currentClient.length() == 0)
+            if (legacyDetour.isNotBlank() && legacyDetour != "null" && !hasClient) {
+                clash.put("external_ui_http_client", obj("detour" to legacyDetour))
+            }
+        }
         val inbounds = root.optJSONArray("inbounds").objects()
         val tun = inbounds.filter { it.optString("type") == "tun" }
         require(tun.size <= 1) { "Root mode currently supports a single TUN inbound" }
@@ -114,6 +127,8 @@ internal object RootDaemonConfig {
                 "type" to "tun", "tag" to tag, "address" to arr(listOf("172.19.0.1/30", "fdfe:dcba:9876::1/126")),
                 "mtu" to 1500, "dns_mode" to "hijack",
             )).apply {
+                // sing-tun 1.15 uses its native TCP/IP stack by default.
+                remove("stack")
                 put("interface_name", INTERFACE)
                 put("auto_route", true)
                 put("auto_redirect", true)
