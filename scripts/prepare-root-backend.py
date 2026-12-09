@@ -18,7 +18,7 @@ LAUNCHER_REF = "1d8703d0aa29953daefe0620317ca5c3bbddd471"
 LAUNCHER_BLOB = "e802fec1ff7a5505349e97cf6c749403a4480df3"
 LAUNCHER_URL = f"https://raw.githubusercontent.com/Asterisk4Magisk/AndroidLibBoxLite/{LAUNCHER_REF}/native/cli/launcher.c"
 ROOT_LIBRARY = "libsyjrootbox.so"
-ROOT_CORE_RECIPE = "clash-api-v1"
+ROOT_CORE_RECIPE = "clash-api-v2-tun-batch"
 ABIS = {
     "arm64-v8a": "aarch64-linux-android",
     "armeabi-v7a": "armv7a-linux-androideabi",

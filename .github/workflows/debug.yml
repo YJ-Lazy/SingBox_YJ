@@ -32,6 +32,7 @@ on:
       - 'settings.gradle.kts'
       - 'version.properties'
       - 'scripts/prepare-root-backend.py'
+      - 'scripts/patch-root-tun.py'
       - 'scripts/build-yj-enhance.py'
       - '.github/workflows/debug.yml'
       - 'scripts/prepare-release.py'
@@ -50,7 +51,7 @@ env:
   NDK_VERSION: r28
   LIBBOX_RECIPE: api24-v1
   ROOT_CORE_REF: 1d8703d0aa29953daefe0620317ca5c3bbddd471
-  ROOT_CORE_RECIPE: clash-api-v1
+  ROOT_CORE_RECIPE: clash-api-v2-tun-batch
   ROOT_CORE_NDK: '28.2.13676358'
 jobs:
   apk:
@@ -287,18 +288,30 @@ jobs:
           p.write_text(",".join(tags + ["with_clash_api"]) + "\n")
           PY
           export SOURCE_DATE_EPOCH="$(git -C root-core-source show -s --format=%ct HEAD)"
+          python3 scripts/patch-root-tun.py root-core-source/scripts/build_shared.py
           python3 root-core-source/scripts/build_shared.py --output "$PWD/root-core-release/root-libbox.aar" --work-dir "$PWD/root-core-work"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p = Path("root-core-work/build-info.json")
+          info = json.loads(p.read_text())
+          info["syj_recipe"] = os.environ["ROOT_CORE_RECIPE"]
+          info["syj_tun_patch_sha256"] = hashlib.sha256(Path("scripts/patch-root-tun.py").read_bytes()).hexdigest()
+          p.write_text(json.dumps(info, indent=2) + "\n")
+          PY
           cp root-core-work/build-info.json root-core-release/
       - name: Verify Root core feature manifest
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, zipfile
+          import hashlib, json, os, zipfile
           from pathlib import Path
           p = Path("root-core-release")
           info = json.loads((p / "build-info.json").read_text())
           assert info["core"] == "v1.15.0-alpha.17-reF1nd", info["core"]
           assert "with_clash_api" in info["tags"].split(",")
+          assert info["syj_recipe"] == os.environ["ROOT_CORE_RECIPE"]
+          assert info["syj_tun_patch_sha256"] == hashlib.sha256(Path("scripts/patch-root-tun.py").read_bytes()).hexdigest()
           assert set(info["abis"]) == {"arm", "arm64", "386", "amd64"}
           with zipfile.ZipFile(p / "root-libbox.aar") as z:
               assert z.testzip() is None
@@ -320,7 +333,7 @@ jobs:
           tag="$ROOT_CORE_TAG"
           (cd root-core-release && sha256sum root-libbox.aar build-info.json > SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Root TUN chain batching patch: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/scripts/patch-root-tun.py . Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
           fi
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" root-core-release/root-libbox.aar root-core-release/build-info.json root-core-release/SHA256SUMS --clobber

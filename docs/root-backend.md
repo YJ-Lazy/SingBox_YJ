@@ -47,3 +47,7 @@ Module ID `zygisk-next-singbox-yj-enhance`, runtime version `syj-1.0.0`, version
 ## Root control protocol
 
 The pinned asteriskd source (c0321f41) uses schema 7 and control protocol 2, confirmed in asteriskd.h and runtime/control.c. Reject mismatched protocol, null phase, unexpected exit/result pairs and foreign supervisor ownership. Report failure component/code and exit/signal when available, not raw profile credentials. VPN path is unchanged. TUN2SOCKS supplies the helper IPv6 address when DNS enhancement requires it even for an IPv4-only capture profile.
+
+## Root TUN initial rule setup
+
+The Root-only recipe `clash-api-v2-tun-batch` applies `scripts/patch-root-tun.py` to the pinned reF1nd sing-tun revision [53a891faf494](https://github.com/reF1nd/sing-tun/tree/53a891faf494). It batches the creation and population of unreferenced chains via iptables-restore/ip6tables-restore with --noflush; it dry-runs first and replays the original argv sequence if the device cannot use the batch. Existing hook insertion order, UID/interface policies, dynamic updates and owned-resource cleanup remain unchanged. If the actual restore fails, upstream error handling performs cleanup rather than blindly replaying potentially committed chains. The VPN library and Enhance module are unchanged. On-device timing and routing tests are required.
