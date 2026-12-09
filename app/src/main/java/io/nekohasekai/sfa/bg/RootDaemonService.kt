@@ -32,7 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
@@ -82,6 +82,43 @@ class RootDaemonService : Service() {
         val monitor = intent?.getBooleanExtra(EXTRA_MONITOR, false) == true
         worker = scope.launch { runBackend(boot, monitor) }
         return START_NOT_STICKY
+    }
+
+
+    /**
+     * The supervisor can report its child as running before the core has
+     * finished post-start inbound setup (notably TUN auto-redirect/iptables).
+     * Treat connection-refused during that window as transient; immediately
+     * closing the supervisor here would kill the in-flight iptables command.
+     */
+    private suspend fun awaitRootCoreApi(target: io.nekohasekai.sfa.database.RemoteServer) {
+        var lastError: Exception? = null
+        val ready = kotlinx.coroutines.withTimeoutOrNull(60_000) {
+            while (true) {
+                val connected = try {
+                    withContext(Dispatchers.IO) {
+                        val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(target))
+                        try {
+                            client.startedAt > 0
+                        } finally {
+                            runCatching { client.disconnect() }
+                        }
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    lastError = error
+                    false
+                }
+                if (connected) return@withTimeoutOrNull true
+                delay(250)
+            }
+            false
+        } ?: false
+        if (!ready) {
+            val detail = lastError?.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+            throw IOException("Root core API did not become ready within 60 seconds$detail", lastError)
+        }
     }
 
     private fun requestStop() {
@@ -142,11 +179,7 @@ class RootDaemonService : Service() {
                         if (current == "running") {
                             if (!targetSet) {
                                 stage = "connect Root core API"
-                                withContext(Dispatchers.IO) {
-                                    val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(prepared.target))
-                                    try { check(client.startedAt > 0) { "Root core API is not ready" } }
-                                    finally { runCatching { client.disconnect() } }
-                                }
+                                awaitRootCoreApi(prepared.target)
                                 CommandTarget.setRootServer(prepared.target)
                                 targetSet = true
                                 stage = "read Root supervisor status"
