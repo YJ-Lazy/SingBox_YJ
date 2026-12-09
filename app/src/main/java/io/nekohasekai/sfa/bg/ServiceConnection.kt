@@ -43,8 +43,15 @@ class ServiceConnection(private val context: Context, callback: Callback, privat
             Settings.dataStore.initialize()
             Settings.dataStore.registerChangeListener(this@ServiceConnection)
             val intent = Intent(context, Settings.serviceClass()).setAction(Action.SERVICE)
-            context.bindService(intent, this@ServiceConnection, AppCompatActivity.BIND_AUTO_CREATE)
-            Log.d(TAG, "request connect")
+            try {
+                val bound = context.bindService(intent, this@ServiceConnection, AppCompatActivity.BIND_AUTO_CREATE)
+                if (!bound) Log.w(TAG, "Service binding rejected")
+                else Log.d(TAG, "request connect")
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Service binding denied", e)
+            } catch (e: IllegalArgumentException) {
+                Log.e(TAG, "Service binding failed", e)
+            }
         }
     }
 

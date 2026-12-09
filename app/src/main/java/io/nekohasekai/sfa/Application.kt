@@ -28,6 +28,7 @@ import io.nekohasekai.sfa.utils.HookStatusClient
 import io.nekohasekai.sfa.utils.PrivilegeSettingsClient
 import io.nekohasekai.sfa.vendor.PackageQueryManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +50,10 @@ class Application : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppLifecycleObserver.register(this)
+        filesDir.mkdirs()
+        cacheDir.mkdirs()
+        startupStep("install crash reporting") { installWorkingDir() }
+        startupStep("register lifecycle observer") { AppLifecycleObserver.register(this) }
 
 //        Seq.setContext(this)
         runCatching {
@@ -58,35 +62,51 @@ class Application : Application() {
             Log.d("Application", "set locale: ${it.message}")
         }
 
-        filesDir.mkdirs()
-        cacheDir.mkdirs()
-        installWorkingDir()
-
         @Suppress("OPT_IN_USAGE")
         GlobalScope.launch(Dispatchers.IO) {
-            Settings.dataStore.initialize()
-            HookStatusClient.register(this@Application)
-            PrivilegeSettingsClient.register(this@Application)
-            PackageQueryManager.registerListeners()
-            runCatching {
+            try {
+                Settings.dataStore.initialize()
                 setupLibbox()
-            }.onFailure {
-                Log.w("Application", "setup libbox: ${it.message}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SingBoxYJStartup", "Core initialization failed", e)
+                return@launch
+            } catch (e: LinkageError) {
+                Log.e("SingBoxYJStartup", "Native library initialization failed", e)
+                return@launch
             }
-            UpdateProfileWork.reconfigureUpdater()
-            HookModuleUpdateNotifier.sync(this@Application)
-            TaildropFiles.cleanCache()
+            startupStep("hook status") { HookStatusClient.register(this@Application) }
+            startupStep("privilege settings") { PrivilegeSettingsClient.register(this@Application) }
+            startupStep("package query") { PackageQueryManager.registerListeners() }
+            startupStep("profile updater") { UpdateProfileWork.reconfigureUpdater() }
+            startupStep("hook notification") { HookModuleUpdateNotifier.sync(this@Application) }
+            startupStep("taildrop cache") { TaildropFiles.cleanCache() }
         }
 
-        registerReceiver(
-            AppChangeReceiver(),
-            IntentFilter().apply {
-                addAction(Intent.ACTION_PACKAGE_ADDED)
-                addAction(Intent.ACTION_PACKAGE_REMOVED)
-                addAction(Intent.ACTION_PACKAGE_REPLACED)
-                addDataScheme("package")
-            },
-        )
+        startupStep("package change receiver") {
+            registerReceiver(
+                AppChangeReceiver(),
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                },
+            )
+        }
+    }
+
+    private inline fun startupStep(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("SingBoxYJStartup", "Optional startup step failed: $name", e)
+        } catch (e: LinkageError) {
+            Log.e("SingBoxYJStartup", "Optional startup dependency failed: $name", e)
+        }
     }
 
     private fun installWorkingDir(): File? {

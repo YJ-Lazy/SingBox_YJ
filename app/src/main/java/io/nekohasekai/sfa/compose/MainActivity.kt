@@ -151,6 +151,7 @@ import io.nekohasekai.sfa.update.UpdateState
 import io.nekohasekai.sfa.utils.RemoteControlManager
 import io.nekohasekai.sfa.vendor.Vendor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -239,11 +240,29 @@ class MainActivity :
         }
 
         lifecycleScope.launch {
-            Settings.dataStore.initialize()
-            connection.reconnect()
-            RemoteControlManager.restore()
+            try {
+                withContext(Dispatchers.IO) {
+                    Settings.dataStore.initialize()
+                    Application.application.setupLibbox()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showStartupFailure(e)
+                return@launch
+            } catch (e: LinkageError) {
+                showStartupFailure(e)
+                return@launch
+            }
 
-            UpdateState.loadFromCache()
+            connection.reconnect()
+            runCatching { RemoteControlManager.restore() }.onFailure {
+                Log.e("SingBoxYJStartup", "Remote control initialization", it)
+            }
+
+            runCatching { UpdateState.loadFromCache() }.onFailure {
+                Log.e("SingBoxYJStartup", "Cached update initialization", it)
+            }
             if (Settings.checkUpdateEnabled) {
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
@@ -261,6 +280,25 @@ class MainActivity :
                 Theme {
                     App()
                 }
+            }
+        }
+    }
+
+    private fun showStartupFailure(error: Throwable) {
+        Log.e("SingBoxYJStartup", "Application startup failed", error)
+        setContent {
+            MaterialTheme {
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("SingBox_YJ") },
+                    text = { Text(error.javaClass.simpleName + ": " + (error.message ?: "Startup failed")) },
+                    confirmButton = {
+                        TextButton(onClick = { recreate() }) { Text(android.R.string.ok.let { getString(it) }) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { finish() }) { Text(getString(android.R.string.cancel)) }
+                    },
+                )
             }
         }
     }
