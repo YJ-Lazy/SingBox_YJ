@@ -8,6 +8,10 @@ The upstream configuration, profiles, subscriptions, proxy groups and VPN servic
 
 The Debug workflow restores the verified, versioned `libbox.aar` from this repository's Releases. If no matching core exists, it builds only missing libraries and publishes the merged and per-ABI AARs with SHA256SUMS as a permanent core release. The tag identifies the exact upstream revision, Go/NDK versions and binding recipe. App-only updates reuse the published AAR. Core releases are not app update releases. arm64-v8a and universal Debug APKs are uploaded separately without ZIP wrapping. No upstream signing secrets are required.
 
+## Independent Enhance module releases
+
+The module version and versionCode are defined in `scripts/build-yj-enhance.py`. CI restores `singbox-yj-enhance.zip` from the permanent `enhance-<version>-<versionCode>` component release and verifies SHA256SUMS, build recipe and module metadata. Only a missing version needs first-time compilation (or recovery of a matching cached ZIP) and publication. Changes to source or build recipe require a version and versionCode bump; published artifacts are never overwritten. Ordinary Debug builds upload only APKs. Official app releases still include the same verified module ZIP and embed it in the APK, without rebuilding it. Component releases are marked prerelease and do not replace the latest app release.
+
 ## Official releases / 正式版发布
 
 Official releases are opt-in: run **Build APKs and publish official releases** on dev with `publish_release=true`. Set a stable application version and increment VERSION_CODE in version.properties. Fill all three notes (`apk_notes`, `module_notes`, `core_notes`), explicitly stating unchanged components where appropriate. Ordinary Debug pushes never publish app releases. An explicitly authorized dev commit beginning with `[publish-release] ` can also request the signed release; it must include matching version-bound `release-notes/v<version>.json` and pass the same signing and asset checks.

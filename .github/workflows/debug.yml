@@ -226,23 +226,67 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: python3 scripts/prepare-root-backend.py
-      - name: Restore compiled SingBox YJ Enhance
+      - name: Restore permanent versioned Enhance module
+        id: enhance-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p enhance-release app/src/main/assets/enhance
+          # Read the authoritative version, versionCode and upstream revision from the builder.
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, runpy
+          p = pathlib.Path("scripts/build-yj-enhance.py")
+          m = runpy.run_path(str(p))
+          version, code, ref = m["VERSION"], m["VERSION_CODE"], m["UPSTREAM_COMMIT"]
+          assert re.fullmatch(r"syj-[0-9]+\.[0-9]+\.[0-9]+", version), version
+          assert re.fullmatch(r"[1-9][0-9]*", code), code
+          assert re.fullmatch(r"[0-9a-f]{40}", ref), ref
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              for key, value in {"ENHANCE_VERSION": version, "ENHANCE_VERSION_CODE": code,
+                                 "ENHANCE_UPSTREAM_REF": ref, "ENHANCE_TAG": f"enhance-{version}-{code}"}.items():
+                  f.write(f"{key}={value}\n")
+          pathlib.Path("enhance-recipe.expected").write_text(
+              f"version={version}\nversionCode={code}\nupstream={ref}\n"
+              f"builderSHA256={hashlib.sha256(p.read_bytes()).hexdigest()}\n"
+              f"ndk={os.environ['NDK_VERSION']}\nsdkBuildTools=37.0.0\n")
+          PY
+          # GITHUB_ENV takes effect only for later steps.
+          tag="$(sed -n 's/^ENHANCE_TAG=//p' "$GITHUB_ENV" | tail -n 1)"
+          ready=false
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > enhance-release/draft.txt; then
+            if [[ "$(cat enhance-release/draft.txt)" == false ]]; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern singbox-yj-enhance.zip --pattern SHA256SUMS --pattern recipe.txt --dir enhance-release
+              cmp enhance-recipe.expected enhance-release/recipe.txt || {
+                echo "::error::Enhance source or build recipe changed. Increment module VERSION and VERSION_CODE before building."
+                exit 1
+              }
+              (cd enhance-release && sha256sum -c SHA256SUMS)
+              cp enhance-release/singbox-yj-enhance.zip app/src/main/assets/enhance/
+              ready=true
+              echo "Reusing permanent Enhance module $tag; no module build or upload."
+            fi
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Recover existing compiled module for first publication
         id: enhance-cache
-        uses: actions/cache@v4
+        if: steps.enhance-release.outputs.ready != 'true'
+        uses: actions/cache/restore@v4
         with:
           path: app/src/main/assets/enhance/singbox-yj-enhance.zip
           key: syj-enhance-r28-sdk37-${{ hashFiles('scripts/build-yj-enhance.py') }}
       - name: Checkout pinned enhancement source
-        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v5
         with:
           repository: Asterisk4Magisk/AsteriskEnhance
-          ref: b15d37f7aab4c4f0785a6e2ee407a315c8459cde
+          ref: ${{ env.ENHANCE_UPSTREAM_REF }}
           path: enhance-upstream
           persist-credentials: false
       - name: Check SDK build tools for module
         id: enhance-sdk
-        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           if [[ -x "$ANDROID_HOME/build-tools/37.0.0/aidl" ]]; then
@@ -251,13 +295,13 @@ jobs:
             echo 'ready=false' >> "$GITHUB_OUTPUT"
           fi
       - name: Set up Android SDK for module
-        if: steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
         uses: android-actions/setup-android@v3
       - name: Install module SDK build tools
-        if: steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true' && steps.enhance-sdk.outputs.ready != 'true'
         run: sdkmanager "build-tools;37.0.0"
       - name: Build dedicated SingBox YJ Enhance
-        if: steps.enhance-cache.outputs.cache-hit != 'true'
+        if: steps.enhance-release.outputs.ready != 'true' && steps.enhance-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -267,22 +311,45 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import zipfile
+          import os, runpy, zipfile
+          m = runpy.run_path("scripts/build-yj-enhance.py")
           with zipfile.ZipFile("app/src/main/assets/enhance/singbox-yj-enhance.zip") as z:
               assert z.testzip() is None
-              p = z.read("module.prop").decode()
-              assert "id=zygisk-next-singbox-yj-enhance\n" in p
-              assert "version=syj-1.0.0\n" in p
+              assert len(z.namelist()) == len(set(z.namelist()))
+              p = dict(line.split("=", 1) for line in z.read("module.prop").decode().splitlines() if "=" in line)
+              assert p["id"] == m["MODULE_ID"]
+              assert p["version"] == os.environ["ENHANCE_VERSION"]
+              assert p["versionCode"] == os.environ["ENHANCE_VERSION_CODE"]
+              for abi in m["ABIS"]:
+                  for name in ("libasterisk_enhance.so", "libae_resolver29.so"):
+                      with z.open(f"lib/{abi}/{name}") as f:
+                          assert f.read(4) == b"\x7fELF"
+                  assert z.read(f"lib/{abi}/runtime-identity.prop")
+              assert z.read("LICENSE")
+              assert m["UPSTREAM_COMMIT"] in z.read("SOURCE.txt").decode()
           PY
-      - name: Upload standalone Root manager module (installable ZIP)
-        if: env.PUBLISH_RELEASE != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          path: app/src/main/assets/enhance/singbox-yj-enhance.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
+      - name: Publish Enhance module once per version
+        if: steps.enhance-release.outputs.ready != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$ENHANCE_TAG"
+          cp app/src/main/assets/enhance/singbox-yj-enhance.zip enhance-release/
+          cp enhance-recipe.expected enhance-release/recipe.txt
+          (cd enhance-release && sha256sum singbox-yj-enhance.zip recipe.txt > SHA256SUMS)
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox YJ Enhance $ENHANCE_VERSION ($ENHANCE_VERSION_CODE)" --notes "Standalone DNS enhancement module. This is a component release, not an application update. Requires Zygisk Next. Upstream: $ENHANCE_UPSTREAM_REF"
+          fi
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" == "$GITHUB_SHA" || {
+            echo "::error::Existing Enhance draft targets another commit; review or remove the draft before retrying."
+            exit 1
+          }
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" enhance-release/singbox-yj-enhance.zip enhance-release/SHA256SUMS enhance-release/recipe.txt --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          echo "[Permanent Enhance module](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble Debug
         if: env.PUBLISH_RELEASE != 'true'
