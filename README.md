@@ -10,7 +10,7 @@ The Debug workflow restores the verified, versioned `libbox.aar` from this repos
 
 ## Official releases / 正式版发布
 
-Official releases are opt-in: run **Build APKs and publish official releases** on dev with `publish_release=true`. Set a stable application version and increment VERSION_CODE in version.properties. Fill all three notes (`apk_notes`, `module_notes`, `core_notes`), explicitly stating unchanged components where appropriate. Debug pushes never publish app releases.
+Official releases are opt-in: run **Build APKs and publish official releases** on dev with `publish_release=true`. Set a stable application version and increment VERSION_CODE in version.properties. Fill all three notes (`apk_notes`, `module_notes`, `core_notes`), explicitly stating unchanged components where appropriate. Ordinary Debug pushes never publish app releases. An explicitly authorized dev commit beginning with `[publish-release] ` can also request the signed release; it must include matching version-bound `release-notes/v<version>.json` and pass the same signing and asset checks.
 
 Configure repository Actions secrets `RELEASE_KEYSTORE_BASE64` (base64 of the persistent release keystore) and `RELEASE_LOCAL_PROPERTIES_BASE64` (base64 of a Java properties file containing KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS). Do not commit keys or passwords. Reuse the same signing key for subsequent updates.
 

@@ -31,13 +31,14 @@ on:
       - 'scripts/build-yj-enhance.py'
       - '.github/workflows/debug.yml'
       - 'scripts/prepare-release.py'
+      - 'release-notes/**'
 permissions:
   contents: read
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 env:
-  PUBLISH_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release || false }}
+  PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release] ')) }}
   CORE_VERSION: v1.15.0-alpha.17
   CORE_REF: fcb5e9cd7eff1c0db45843c2e446783df2f7683e
   GO_VERSION: '1.27.4'

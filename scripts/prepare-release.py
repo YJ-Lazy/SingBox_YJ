@@ -34,6 +34,13 @@ def release_info():
     code = int(p["VERSION_CODE"])
     require(0 < code <= 2100000000, "Invalid Android versionCode")
     notes = {key: os.environ.get(key, "").strip() for key in ("APK_NOTES", "MODULE_NOTES", "CORE_NOTES")}
+    if os.environ.get("GITHUB_EVENT_NAME") == "push" and os.environ.get("PUBLISH_RELEASE") == "true":
+        # An explicit publish commit supplies version-bound notes, never
+        # implicitly promotes an ordinary dev push to a formal release.
+        request = json.loads((ROOT / "release-notes" / f"v{version}.json").read_text())
+        require(request.get("version") == version and request.get("version_code") == code,
+                "Release request must match the application version")
+        notes = {key: request.get(key, "").strip() for key in notes}
     require(all(notes.values()), "Every APK/module/core release note is required; state unchanged if applicable")
     return version, code, notes
 
