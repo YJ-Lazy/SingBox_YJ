@@ -2,6 +2,8 @@ package io.nekohasekai.sfa.utils
 
 import android.content.Context
 import android.content.pm.PackageInfo
+import android.util.Log
+import android.os.RemoteException
 import io.nekohasekai.sfa.bg.ParceledListSlice
 import io.nekohasekai.sfa.xposed.HookStatusKeys
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,37 +23,51 @@ object HookStatusClient {
         refresh()
     }
 
+    // A separately installed upstream module may legitimately reject this
+    // application's package or signature. Treat it as unavailable, never bypass
+    // the server's authorization or crash the UI while querying it.
+    private inline fun <T> queryOrNull(block: () -> T): T? = try {
+        block()
+    } catch (e: SecurityException) {
+        Log.w("HookStatusClient", "Privileged module denied access", e)
+        null
+    } catch (e: RemoteException) {
+        Log.w("HookStatusClient", "Privileged module unavailable", e)
+        null
+    } catch (e: RuntimeException) {
+        Log.w("HookStatusClient", "Invalid privileged module response", e)
+        null
+    }
+
     fun refresh() {
         val context = appContext ?: return
-        val binder = ConnectivityBinderUtils.getBinder(context) ?: run {
-            statusFlow.value = null
-            return
-        }
-        ConnectivityBinderUtils.withParcel { data, reply ->
-            data.writeInterfaceToken(HookStatusKeys.DESCRIPTOR)
-            val ok = binder.transact(HookStatusKeys.TRANSACTION_STATUS, data, reply, 0)
-            if (!ok) {
-                statusFlow.value = null
-                return
+        statusFlow.value = queryOrNull {
+            val binder = ConnectivityBinderUtils.getBinder(context) ?: return@queryOrNull null
+            ConnectivityBinderUtils.withParcel { data, reply ->
+                data.writeInterfaceToken(HookStatusKeys.DESCRIPTOR)
+                if (!binder.transact(HookStatusKeys.TRANSACTION_STATUS, data, reply, 0)) {
+                    return@withParcel null
+                }
+                reply.readException()
+                Status(
+                    active = reply.readInt() != 0,
+                    lastPatchedAt = reply.readLong(),
+                    version = reply.readInt(),
+                    systemPid = reply.readInt(),
+                )
             }
-            reply.readException()
-            statusFlow.value = Status(
-                active = reply.readInt() != 0,
-                lastPatchedAt = reply.readLong(),
-                version = reply.readInt(),
-                systemPid = reply.readInt(),
-            )
         }
     }
 
-    fun getInstalledPackages(context: Context, flags: Long, userId: Int): List<PackageInfo>? {
-        val binder = ConnectivityBinderUtils.getBinder(context) ?: return null
-        return ConnectivityBinderUtils.withParcel { data, reply ->
+    fun getInstalledPackages(context: Context, flags: Long, userId: Int): List<PackageInfo>? = queryOrNull {
+        val binder = ConnectivityBinderUtils.getBinder(context) ?: return@queryOrNull null
+        ConnectivityBinderUtils.withParcel { data, reply ->
             data.writeInterfaceToken(HookStatusKeys.DESCRIPTOR)
             data.writeLong(flags)
             data.writeInt(userId)
-            val ok = binder.transact(HookStatusKeys.TRANSACTION_GET_INSTALLED_PACKAGES, data, reply, 0)
-            if (!ok) return@withParcel null
+            if (!binder.transact(HookStatusKeys.TRANSACTION_GET_INSTALLED_PACKAGES, data, reply, 0)) {
+                return@withParcel null
+            }
             reply.readException()
             val slice = ParceledListSlice.CREATOR.createFromParcel(reply, PackageInfo::class.java.classLoader)
             @Suppress("UNCHECKED_CAST")
