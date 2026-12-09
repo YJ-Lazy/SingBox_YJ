@@ -1,33 +1,25 @@
-# Root backend reference and migration plan
+# SingBox_YJ Root backend
 
-Reference: [Asterisk4Magisk/AsteriskBOX](https://github.com/Asterisk4Magisk/AsteriskBOX/tree/468a8aedbbacbbb4de3b6eb3d93f5c0314a99b19), GPL-3.0.
+SingBox_YJ uses SFA for its Android UI, profiles, groups, subscriptions, VPN and libbox client. Root mode uses the GPL AsteriskBOX native backend and the root sing-box executable, not the VPN interface. LSPosed and AsteriskEnhance are not required. This is an experimental integration; device verification is required for each mode.
 
-## Architecture
+## Pinned inputs and corresponding source
+- [AsteriskBOX v1.2.4](https://github.com/Asterisk4Magisk/AsteriskBOX/tree/v1.2.4), release universal APK SHA256 bd02f13f3ac2dd0f141e05127c5743a4dd08be5cbc031148266aaa93681e1667. See upstream GPL-3.0 LICENSE and build scripts for the exact packaged binaries.
+- [asteriskd](https://github.com/Asterisk4Magisk/asteriskd/tree/c0321f41a2113d3cb4ce0357acbd96ba34106e12), supervisor and owned routing resources.
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel/tree/75dbc1e9ace6c70d3d1b94df7c283efe1de7effc), native TUN-to-SOCKS helper (upstream APK includes the AsteriskBOX patches/build recipe).
+- [bpf2socks](https://github.com/Asterisk4Magisk/bpf2socks/tree/2515e9af9f122b7953a943acd7cd4f9fbf0eadd3), [bpfmatcher](https://github.com/Asterisk4Magisk/bpfmatcher/tree/7822395eb543f49f0c2360580377b51f3c0205be).
+- [reF1nd sing-box release](https://github.com/reF1nd/sing-box-releases/tree/v1.15.0-alpha.17-reF1nd), upstream AsteriskBOX selects the reF1nd native executable. The existing versioned SFA libbox AAR remains unchanged for VPN and the Android API client.
 
-Keep SFA profile storage, original JSON, selectors, URLTest, command server and VPN service. Privileged traffic capture is independent of LSPosed. Do not require the optional AsteriskEnhance module for basic routing.
+Native binary preparation is reproducible using scripts/prepare-root-backend.py; only the five ELF files per ABI are extracted, not upstream application code or resources. Copyright and license notices of the upstream projects apply; see linked corresponding source, patches and build scripts.
 
-| Mode | AsteriskBOX implementation | SingBox_YJ status |
-| --- | --- | --- |
-| VPN | Android VpnService | Existing |
-| Root TUN | Root sing-box executable with auto_route/auto_redirect | Experimental Binder-owned TUN device with libbox, not yet equivalent |
-| TPROXY | Root executable, iptables, policy routing | Planned |
-| TUN2SOCKS | hev-socks5-tunnel, SOCKS5 | Planned |
-| eBPF | sing-box eBPF inbound | Planned; core and kernel capability must be checked |
-| BPF2SOCKS | bpf2socks, SOCKS5 | Planned; kernel capability must be checked |
+## Run modes
+- Automatic / VPN: unchanged SFA runtime.
+- Root TUN: native sing-box TUN, auto_route and auto_redirect.
+- Root TPROXY: daemon-owned transparent routing to tproxy inbound.
+- Root TUN2SOCKS: daemon + hev-socks5-tunnel CLI and loopback SOCKS inbound.
+- Root eBPF: native sing-box eBPF inbound (kernel support required).
+- Root BPF2SOCKS: daemon + bpf2socks and loopback SOCKS inbound (kernel support required).
 
-## Reference components
+Settings > Service > Run mode uses the existing Material 3 cards and radio selection. Switch while stopped. Root runtime transforms only a private copy of the profile, preserving outbound groups, DNS and route structure. The TUN inbound tag is reused when changing capture mode. The authenticated loopback API is distinct from SFA Remote Control and is used by the original command client for groups, status and logs. Reload actions restart Root mode. Asteriskd provides the actual lifecycle and cleanup; the root Binder session checks its own PID and refuses to start over an active Asterisk instance. Never run two Root supervisors at once.
 
-- `engine/root/mode/RootModeCatalog.kt`: explicit mode-to-backend mapping.
-- `engine/singbox/config/SingBoxRootInboundConfig.kt`: runtime inbound overrides and own-UID bypass.
-- `engine/root/config/RootNetworkPolicy.kt`: application UID policy, interface and private-address handling.
-- `engine/root/runtime/RootSupervisorController.kt`: ownership checks and supervisor lifecycle.
-- `engine/root/daemon/AsteriskdClient.kt`: status/watch/stop protocol.
-- Native submodules pinned by the reference tree: asteriskd c0321f41a2113d3cb4ce0357acbd96ba34106e12, hev-socks5-tunnel 75dbc1e9ace6c70d3d1b94df7c283efe1de7effc, bpf2socks 2515e9af9f122b7953a943acd7cd4f9fbf0eadd3, bpfmatcher 7822395eb543f49f0c2360580377b51f3c0205be.
-
-## Migration gates
-
-First verify the existing libbox-based Root TUN on a real device without LSPosed, including repeated start/stop, loss of root, network changes, IPv4/IPv6, self-bypass and route cleanup. Preserve imported JSON and do not silently enable unsupported options.
-
-AsteriskBOX runs an independent native executable and uses asteriskd to supervise it. Moving to that backend requires a compatible command interface, live group/selection/status synchronization and separate native binaries. Do not assume those binaries are interchangeable with SFA's libbox. Verify ownership isolation before using a daemon alongside an existing AsteriskBOX installation. Keep binary versions and licensing recorded. Retain the existing versioned core release and direct APK output.
-
-If a backend cannot satisfy a mode, leave that mode unavailable rather than exposing a nonfunctional selector.
+## Scope and limitations
+Device and build validation pending. The first integration does not port scheduled/Wi-Fi/lock-screen service controls, boot scripts, hotspot settings, AsteriskEnhance, separate DNS mutations or optional eBPF matcher controls. Incompatible profile-specific TUN capture policy is rejected when switching to a different transport. Keep the original profile. Root session logs are stored in an app-private syj-root/session directory; exported diagnostics must redact credentials. Core config is local and contains private subscription details. Test service startup/stop and route cleanup, Wi-Fi/mobile switches, IPv4/IPv6, private DNS/fake-IP, per-app settings, proxy group selection and URLTest for each mode. Keep eBPF modes explicit; no silent fallback.

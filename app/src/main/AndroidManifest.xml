@@ -175,12 +175,12 @@
             </intent-filter>
         </service>
         <service
-            android:name=".bg.RootTunService"
+            android:name=".bg.RootDaemonService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Root TUN network routing" />
+                android:value="Root network routing" />
         </service>
         <service
             android:name=".bg.ProxyService"

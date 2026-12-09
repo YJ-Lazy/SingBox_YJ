@@ -4,6 +4,7 @@ object SettingsKey {
     const val SELECTED_PROFILE = "selected_profile"
     const val SERVICE_MODE = "service_mode"
     const val ROOT_TUN_ENABLED = "root_tun_enabled"
+    const val ROOT_MODE = "yj_root_mode"
     const val CHECK_UPDATE_ENABLED = "check_update_enabled"
     const val UPDATE_CHECK_PROMPTED = "update_check_prompted"
     const val UPDATE_SOURCE = "update_source"

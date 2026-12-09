@@ -151,11 +151,6 @@ class BoxService(
                 return
             }
 
-            if (service is RootTunService && !Libbox.hasTunInbound(content)) {
-                stopAndAlert(Alert.CreateService, "Root TUN requires a profile with a TUN inbound")
-                return
-            }
-
             lastProfileName = profile.name
             withContext(Dispatchers.Main) {
                 notification.show(lastProfileName, R.string.status_starting)
@@ -174,7 +169,7 @@ class BoxService(
                 commandServer.startOrReloadService(
                     content,
                     OverrideOptions().apply {
-                        autoRedirect = service !is RootTunService && Settings.autoRedirect
+                        autoRedirect = Settings.autoRedirect
                         if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
                             val appList = Settings.getEffectivePerAppProxyList()
                             if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
@@ -272,16 +267,12 @@ class BoxService(
             stopAndAlert(Alert.EmptyConfiguration)
             return
         }
-        if (service is RootTunService && !Libbox.hasTunInbound(content)) {
-            stopAndAlert(Alert.CreateService, "Root TUN requires a profile with a TUN inbound")
-            return
-        }
         lastProfileName = profile.name
         try {
             commandServer.startOrReloadService(
                 content,
                 OverrideOptions().apply {
-                    autoRedirect = service !is RootTunService && Settings.autoRedirect
+                    autoRedirect = Settings.autoRedirect
                     if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
                         val appList = Settings.getEffectivePerAppProxyList()
                         if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {

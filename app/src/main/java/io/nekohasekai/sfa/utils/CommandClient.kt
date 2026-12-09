@@ -134,7 +134,7 @@ open class CommandClient(
                 options.addCommand(command)
             }
             options.statusInterval = 1 * 1000 * 1000 * 1000
-            val remoteServer = if (localOnly) null else CommandTarget.remoteServer
+            val remoteServer = CommandTarget.connectionServer(localOnly)
             val newClient: io.nekohasekai.libbox.CommandClient
             try {
                 newClient =

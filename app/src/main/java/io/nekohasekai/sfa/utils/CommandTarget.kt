@@ -7,6 +7,25 @@ import io.nekohasekai.sfa.database.RemoteServer
 object CommandTarget {
     private val access = Any()
     private var activeRemoteServer: RemoteServer? = null
+    private var activeRootServer: RemoteServer? = null
+    private var sharedTarget: RemoteServer? = null
+
+    fun localRootServer(): RemoteServer? = synchronized(access) { activeRootServer }
+
+    fun setRootServer(server: RemoteServer?) {
+        val previous = synchronized(access) {
+            activeRootServer = server
+            val client = sharedRemoteClient
+            sharedRemoteClient = null
+            sharedTarget = null
+            client
+        }
+        previous?.let { runCatching { it.disconnect() } }
+    }
+
+    fun connectionServer(localOnly: Boolean): RemoteServer? = synchronized(access) {
+        (if (localOnly) null else activeRemoteServer) ?: activeRootServer
+    }
 
     // One gRPC channel per remote session: standalone calls reuse it instead of
     // paying a TCP+TLS handshake (and leaking the connection) on every action.
@@ -23,6 +42,7 @@ object CommandTarget {
         synchronized(access) {
             previousClient = sharedRemoteClient
             sharedRemoteClient = null
+            sharedTarget = null
             activeRemoteServer = server
         }
         previousClient?.apply {
@@ -42,9 +62,11 @@ object CommandTarget {
     // Returns a client for one-shot calls and streamed sessions. In remote mode the
     // client is shared for the whole session — callers must not disconnect it.
     fun standaloneClient(): io.nekohasekai.libbox.CommandClient = synchronized(access) {
-        val server = activeRemoteServer ?: return Libbox.newStandaloneCommandClient()
-        sharedRemoteClient?.let { return it }
+        val server = activeRemoteServer ?: activeRootServer ?: return Libbox.newStandaloneCommandClient()
+        if (sharedTarget === server) sharedRemoteClient?.let { return it }
+        sharedRemoteClient?.let { runCatching { it.disconnect() } }
         val client = Libbox.newStandaloneRemoteCommandClient(libboxOptions(server))
+        sharedTarget = server
         sharedRemoteClient = client
         client
     }
@@ -52,7 +74,7 @@ object CommandTarget {
     // Returns a dedicated client owned by the caller, who is responsible for
     // disconnecting it (e.g. the SSH terminal closes its client on session end).
     fun ownedStandaloneClient(): io.nekohasekai.libbox.CommandClient {
-        val server = remoteServer ?: return Libbox.newStandaloneCommandClient()
+        val server = connectionServer(false) ?: return Libbox.newStandaloneCommandClient()
         return Libbox.newStandaloneRemoteCommandClient(libboxOptions(server))
     }
 }

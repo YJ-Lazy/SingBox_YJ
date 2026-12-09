@@ -42,9 +42,9 @@ class RootServer : RootService() {
     private var tetheringCallback: Any? = null
     private var tetheringManager: Any? = null
 
-    private val rootTunLock = Any()
-    private var rootTunSession: RootTunSession? = null
-    private var rootTunDestroyed = false
+    private val rootBackendLock = Any()
+    private var rootBackend: RootDaemonSession? = null
+    private var rootBackendDestroyed = false
 
     private val bridgeSessions = mutableSetOf<BridgeSessionBinder>()
     private val autoRedirectSessions = mutableSetOf<AutoRedirectSessionBinder>()
@@ -198,22 +198,34 @@ class RootServer : RootService() {
             return RootShellSession(session)
         }
 
-        override fun openRootTun(mtu: Int, addresses: Array<out String>?, routes: Array<out String>?, owner: IBinder?): IRootTunSession {
-            val uid = Binder.getCallingUid()
+        override fun startRootBackend(configPath: String?, owner: IBinder?): IRootDaemonSession {
             try {
-                return synchronized(rootTunLock) {
-                    check(!rootTunDestroyed) { "Root service destroyed" }
-                    check(rootTunSession == null) { "A Root TUN session is already active" }
-                    RootTunSession(uid, mtu, requireNotNull(addresses).toList(), requireNotNull(routes).toList(), requireNotNull(owner)) { closed ->
-                        synchronized(rootTunLock) {
-                            if (rootTunSession === closed) rootTunSession = null
+                val config = File(requireNotNull(configPath)).canonicalFile
+                val dir = File(filesDir, "syj-root").canonicalFile
+                require(config.parentFile?.parentFile == dir &&
+                    config.parentFile?.name?.matches(Regex("session-[0-9a-f-]{36}")) == true &&
+                    config.name == "asteriskd.json" && config.isFile)
+                val daemon = File(applicationInfo.nativeLibraryDir, "libasteriskd.so")
+                check(daemon.isFile && daemon.canExecute()) { "Root backend executable unavailable" }
+                return synchronized(rootBackendLock) {
+                    check(!rootBackendDestroyed)
+                    check(rootBackend == null) { "Root backend is already active" }
+                    val session = RootDaemonSession(daemon, config, requireNotNull(owner)) { closed ->
+                        synchronized(rootBackendLock) {
+                            if (rootBackend === closed) rootBackend = null
                         }
-                    }.also { rootTunSession = it }
+                    }
+                    rootBackend = session
+                    try {
+                        session.start()
+                        session
+                    } catch (e: Throwable) {
+                        session.close()
+                        throw e
+                    }
                 }
             } catch (e: Exception) {
-                throw IllegalStateException(e.message ?: e.toString())
-            } catch (e: LinkageError) {
-                throw IllegalStateException("Root TUN native helper unavailable: " + e.message)
+                throw IllegalStateException(e.message ?: e.javaClass.simpleName)
             }
         }
 
@@ -558,11 +570,11 @@ class RootServer : RootService() {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
-        val tun = synchronized(rootTunLock) {
-            rootTunDestroyed = true
-            rootTunSession
+        val backend = synchronized(rootBackendLock) {
+            rootBackendDestroyed = true
+            rootBackend
         }
-        runCatching { tun?.close() }
+        runCatching { backend?.close() }
         val sessions = synchronized(bridgeSessions) {
             val copied = bridgeSessions.toList()
             bridgeSessions.clear()

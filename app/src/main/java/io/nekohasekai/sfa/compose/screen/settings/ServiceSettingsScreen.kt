@@ -32,7 +32,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import io.nekohasekai.sfa.constant.ServiceMode
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -93,8 +95,8 @@ fun ServiceSettingsScreen(
     val scope = rememberCoroutineScope()
     var isBatteryOptimizationIgnored by remember { mutableStateOf(false) }
     var allowBypass by remember { mutableStateOf(Settings.allowBypass) }
-    var rootTun by remember { mutableStateOf(Settings.rootTunEnabled) }
-    var changingRootTun by remember { mutableStateOf(false) }
+    var rootMode by remember { mutableStateOf(Settings.rootMode) }
+    var changingMode by remember { mutableStateOf(false) }
     val notifyApplyChange = rememberApplyServiceChangeNotifier(serviceStatus)
     val requestBatteryOptimizationLauncher =
         rememberLauncherForActivityResult(
@@ -210,30 +212,51 @@ fun ServiceSettingsScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         ) {
-            ListItem(
-                headlineContent = { Text(stringResource(if (rootTun) R.string.yj_root_tun else R.string.yj_auto_mode)) },
-                supportingContent = { Text(stringResource(R.string.yj_root_tun_description)) },
-                trailingContent = {
-                    Switch(
-                        checked = rootTun,
-                        enabled = serviceStatus == Status.Stopped && !changingRootTun && Build.VERSION.SDK_INT >= 26,
-                        onCheckedChange = { enabled ->
-                            changingRootTun = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        Settings.rootTunEnabled = enabled
-                                        Settings.rebuildServiceMode()
-                                        Settings.dataStore.flush()
-                                    }
-                                    rootTun = enabled
-                                } finally {
-                                    changingRootTun = false
-                                }
+            val modes = listOf(
+                ServiceMode.NORMAL to R.string.yj_auto_mode,
+                ServiceMode.ROOT_TUN to R.string.yj_root_tun,
+                ServiceMode.ROOT_TPROXY to R.string.yj_root_tproxy,
+                ServiceMode.ROOT_TUN2SOCKS to R.string.yj_root_tun2socks,
+                ServiceMode.ROOT_EBPF to R.string.yj_root_ebpf,
+                ServiceMode.ROOT_BPF2SOCKS to R.string.yj_root_bpf2socks,
+            )
+            modes.forEach { (mode, label) ->
+                val enabled = serviceStatus == Status.Stopped && !changingMode &&
+                    (mode == ServiceMode.NORMAL || Build.VERSION.SDK_INT >= 26)
+                val choose: () -> Unit = {
+                    changingMode = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                Settings.rootMode = mode
+                                Settings.rebuildServiceMode()
+                                Settings.dataStore.flush()
                             }
-                        },
-                    )
-                },
+                            rootMode = mode
+                        } finally {
+                            changingMode = false
+                        }
+                    }
+                }
+                ListItem(
+                    headlineContent = { Text(stringResource(label)) },
+                    supportingContent = if (mode == ServiceMode.ROOT_EBPF || mode == ServiceMode.ROOT_BPF2SOCKS) {
+                        { Text(stringResource(R.string.yj_root_bpf_description)) }
+                    } else null,
+                    trailingContent = {
+                        RadioButton(
+                            selected = rootMode == mode,
+                            onClick = choose,
+                            enabled = enabled,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            Text(
+                stringResource(R.string.yj_root_backend_description),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(16.dp),
             )
         }
 

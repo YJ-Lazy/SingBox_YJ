@@ -728,6 +728,12 @@
     <string name="taildrop_notification_title">正在发送文件</string>
     <string name="yj_run_mode">运行模式</string>
     <string name="yj_auto_mode">自动 / VPN</string>
-    <string name="yj_root_tun">Root TUN（实验性）</string>
+    <string name="yj_root_tun">Root TUN</string>
     <string name="yj_root_tun_description">停止服务后切换。需要 Root 权限及启用 auto_route 的 TUN 配置，无需 LSPosed。当前仅接管本用户应用流量。</string>
+    <string name="yj_root_tproxy">Root TPROXY</string>
+    <string name="yj_root_tun2socks">Root TUN2SOCKS</string>
+    <string name="yj_root_ebpf">Root eBPF</string>
+    <string name="yj_root_bpf2socks">Root BPF2SOCKS</string>
+    <string name="yj_root_bpf_description">依赖设备内核支持，不会静默降级。</string>
+    <string name="yj_root_backend_description">Root 模式使用 AsteriskBOX 后端。请先停止其他 VPN 或 Asterisk 客户端，停止服务后切换。仅需 Root 权限，无需 LSPosed。</string>
 </resources>

@@ -499,8 +499,12 @@ class MainActivity :
                             try {
                                 when (modeToShow) {
                                     UiEvent.ApplyServiceChange.Mode.Reload -> {
-                                        withContext(Dispatchers.IO) {
-                                            Libbox.newStandaloneCommandClient().serviceReload()
+                                        if (ServiceMode.isRoot(Settings.serviceMode)) {
+                                            restartServiceForApplyChange()
+                                        } else {
+                                            withContext(Dispatchers.IO) {
+                                                Libbox.newStandaloneCommandClient().serviceReload()
+                                            }
                                         }
                                     }
 

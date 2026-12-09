@@ -757,6 +757,12 @@
     <string name="endpoint_browser_profile_unavailable">Browser authentication is unavailable on this device.</string>
     <string name="yj_run_mode">Run mode</string>
     <string name="yj_auto_mode">Automatic / VPN</string>
-    <string name="yj_root_tun">Root TUN (experimental)</string>
+    <string name="yj_root_tun">Root TUN</string>
     <string name="yj_root_tun_description">Enable only while stopped. Requires root and a TUN profile with auto_route. Does not require LSPosed. Current-user app traffic only.</string>
+    <string name="yj_root_tproxy">Root TPROXY</string>
+    <string name="yj_root_tun2socks">Root TUN2SOCKS</string>
+    <string name="yj_root_ebpf">Root eBPF</string>
+    <string name="yj_root_bpf2socks">Root BPF2SOCKS</string>
+    <string name="yj_root_bpf_description">Requires compatible device kernel. No silent fallback.</string>
+    <string name="yj_root_backend_description">Root modes use the AsteriskBOX backend. Stop other VPN or Asterisk clients first. Switch while stopped. Root only; LSPosed is not required.</string>
 </resources>

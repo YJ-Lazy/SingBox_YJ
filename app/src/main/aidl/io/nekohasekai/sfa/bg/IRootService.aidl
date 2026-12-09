@@ -6,7 +6,7 @@ import io.nekohasekai.sfa.bg.IAutoRedirectSession;
 import io.nekohasekai.sfa.bg.IBridgeSession;
 import io.nekohasekai.sfa.bg.INeighborTableCallback;
 import io.nekohasekai.sfa.bg.IRootShellSession;
-import io.nekohasekai.sfa.bg.IRootTunSession;
+import io.nekohasekai.sfa.bg.IRootDaemonSession;
 import android.os.IBinder;
 import io.nekohasekai.sfa.bg.ParceledListSlice;
 
@@ -30,5 +30,5 @@ interface IRootService {
     IBridgeSession openBridge(String bridgeName, int mtu, String inet4Port, String inet6Port, int ruleIndex, int routeTable) = 8;
 
     IAutoRedirectSession startAutoRedirect(in byte[] options, IAutoRedirectHandler handler) = 9;
-    IRootTunSession openRootTun(int mtu, in String[] addresses, in String[] routes, IBinder owner) = 10;
+    IRootDaemonSession startRootBackend(String configPath, IBinder owner) = 10;
 }

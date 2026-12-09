@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0
+package io.nekohasekai.sfa.bg
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.NetworkCapabilities
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.MutableLiveData
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.sfa.Application
+import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.constant.Action
+import io.nekohasekai.sfa.constant.Alert
+import io.nekohasekai.sfa.constant.ServiceMode
+import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.database.ProfileManager
+import io.nekohasekai.sfa.database.Settings
+import io.nekohasekai.sfa.utils.CommandTarget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Local foreground service controlling the upstream privileged supervisor.
+ * Root modes keep the normal SFA service/status and command client UI.
+ */
+class RootDaemonService : Service() {
+    private val status = MutableLiveData(Status.Stopped)
+    private lateinit var binder: ServiceBinder
+    private lateinit var notification: ServiceNotification
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var worker: Job? = null
+    private val stopRequested = AtomicBoolean(false)
+    private val owner = Binder()
+    private var registered = false
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Action.SERVICE_CLOSE) requestStop()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        binder = ServiceBinder(status)
+        notification = ServiceNotification(status, this)
+        ContextCompat.registerReceiver(this, receiver, IntentFilter(Action.SERVICE_CLOSE), ContextCompat.RECEIVER_NOT_EXPORTED)
+        registered = true
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (worker?.isActive == true || status.value != Status.Stopped) return START_NOT_STICKY
+        stopRequested.set(false)
+        status.value = Status.Starting
+        notification.show("SingBox_YJ", R.string.status_starting)
+        worker = scope.launch { runBackend() }
+        return START_NOT_STICKY
+    }
+
+    private fun requestStop() {
+        if (status.value == Status.Stopped || status.value == Status.Stopping) return
+        stopRequested.set(true)
+        status.value = Status.Stopping
+        // Do not cancel an in-flight Binder start: keep the returned session
+        // and perform the supervisor's normal owned-resource cleanup.
+    }
+
+    private suspend fun runBackend() {
+        var session: IRootDaemonSession? = null
+        var targetSet = false
+        var failure: String? = null
+        try {
+            val prepared = withContext(Dispatchers.IO) {
+                Settings.dataStore.initialize()
+                check(Build.VERSION.SDK_INT >= 26) { "Root modes require Android 8 or newer" }
+                check(ServiceMode.isRoot(Settings.serviceMode)) { "Select a Root mode first" }
+                check(Application.connectivity.allNetworks.none {
+                    Application.connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                }) { "Stop other VPN services before starting Root mode" }
+                check(RootClient.checkRootAvailable()) { "Root permission not available" }
+                val profile = ProfileManager.get(Settings.selectedProfile) ?: error("No profile selected")
+                val content = File(profile.typed.path).readText()
+                check(content.isNotBlank()) { "Empty profile" }
+                RootDaemonConfig.prepare(this@RootDaemonService, Settings.serviceMode, content)
+            }
+            if (stopRequested.get()) return
+            session = withContext(Dispatchers.IO) {
+                RootClient.bindService().startRootBackend(prepared.daemonConfig.absolutePath, owner)
+            }
+            val active = checkNotNull(session) { "Root backend returned no session" }
+            withTimeout(65_000) {
+                while (!stopRequested.get()) {
+                    val phase = withContext(Dispatchers.IO) { active.status }
+                    if (phase == "running") break
+                    check(phase == "starting" || phase == "idle") { "Root backend: $phase" }
+                    delay(250)
+                }
+            }
+            if (stopRequested.get()) return
+            // Probe the actual authenticated local API before announcing
+            // Started. This is not the user's Remote Control mode.
+            withContext(Dispatchers.IO) {
+                val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(prepared.target))
+                try {
+                    check(client.startedAt > 0) { "Root core API is not ready" }
+                } finally { runCatching { client.disconnect() } }
+            }
+            if (stopRequested.get()) return
+            CommandTarget.setRootServer(prepared.target)
+            targetSet = true
+            status.value = Status.Started
+            Settings.startedByUser = true
+            notification.show("SingBox_YJ · " + prepared.mode.uppercase(), R.string.status_started)
+            notification.start()
+            while (!stopRequested.get()) {
+                delay(750)
+                val phase = withContext(Dispatchers.IO) { active.status }
+                if (phase != "running") throw IOException("Root backend: $phase")
+            }
+        } catch (e: Exception) {
+            if (!stopRequested.get()) {
+                failure = e.message ?: e.javaClass.simpleName
+                Log.e("RootBackend", "Root service error", e)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                status.value = Status.Stopping
+                runCatching { notification.close() }
+                if (targetSet) withContext(Dispatchers.IO) { runCatching { CommandTarget.setRootServer(null) } }
+                val owned = session
+                if (owned != null) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { owned.close() }.onFailure { Log.e("RootBackend", "Root cleanup failed", it) }
+                    }
+                }
+                Settings.startedByUser = false
+                withContext(Dispatchers.IO) { runCatching { Settings.dataStore.flush() } }
+                failure?.let { message -> binder.broadcast { it.onServiceAlert(Alert.StartService.ordinal, message) } }
+                status.value = Status.Stopped
+                stopSelf()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        stopRequested.set(true)
+        if (registered) runCatching { unregisterReceiver(receiver) }
+        // The worker's non-cancellable finally owns shutdown; leave it alive
+        // until it has released its supervisor, then dispose of the scope.
+        val current = worker
+        if (current?.isActive == true) current.invokeOnCompletion { scope.cancel() }
+        else scope.cancel()
+        binder.close()
+        super.onDestroy()
+    }
+}
