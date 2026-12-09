@@ -1,6 +1,6 @@
 {
   "version": "1.15.1",
-  "APK_NOTES": "- Root TUN 与 TProxy 已通过用户实测；其他 Root 模式未在此轮确认。\n- 修复 Root TUN 自动重定向初始化时等待内核 API 的流程，兼容旧版 TUN 配置及 Clash 面板下载。\n- 优化 Android Root TUN 的初始规则加载，批量应用并保留兼容回退；实际提速尚未测量。\n- 应用内更新检测连接 SingBox_YJ GitHub 正式 APK，按设备选择下载包；签名不匹配时阻止覆盖安装。\n- 正式版为 1.15.1；后续构建从 1.15.1.1 起递增，新的稳定线使用 1.15.N.1。",
+  "APK_NOTES": "- Root TUN 与 TProxy 已通过用户实测；其他 Root 模式未在此轮确认。\n- 修复 Root TUN 自动重定向初始化时等待内核 API 的流程，兼容旧版 TUN 配置及 Clash 面板下载。\n- 优化 Android Root TUN 的初始规则加载，批量应用并保留兼容回退；实际提速尚未测量。\n- 应用内更新检测连接 SingBox_YJ GitHub 正式 APK，按设备选择下载包；签名不匹配时阻止覆盖安装。\n- 正式版为 1.15.1；Beta 从 1.15.1.1 起递增；下一稳定版使用 1.15.2.0。",
   "MODULE_NOTES": "- DNS 增强模块 syj-1.0.0 未改动，复用现有发布产物，继续随正式版提供；按需安装。",
   "CORE_NOTES": "- 普通 VPN 继续复用 sing-box v1.15.0-alpha.17 libbox。\n- Root 后端继续使用 AsteriskBOX v1.2.4 辅助组件，采用独立 Clash API Root 内核及 TUN 批量初始化构建（clash-api-v2-tun-batch）。"
 }

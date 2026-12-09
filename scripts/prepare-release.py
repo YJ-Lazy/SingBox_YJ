@@ -29,8 +29,8 @@ def digest(path):
 def release_info():
     p = properties(ROOT / "version.properties")
     version = p["VERSION_NAME"]
-    require(re.fullmatch(r"1\.15\.(?:[01]|[1-9]\d*\.1)", version),
-            "Stable releases must use 1.15.1 now or 1.15.N.1 for later release lines")
+    require(re.fullmatch(r"1\.15\.(?:[01]|[1-9]\d*\.0)", version),
+            "Stable releases must use 1.15.1 now or 1.15.N.0 for later release lines")
     code = int(p["VERSION_CODE"])
     require(0 < code <= 2100000000, "Invalid Android versionCode")
     notes = {key: os.environ.get(key, "").strip() for key in ("APK_NOTES", "MODULE_NOTES", "CORE_NOTES")}

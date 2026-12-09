@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.update.UpdateState
+import io.nekohasekai.sfa.update.UpdateTrack
 import java.util.concurrent.TimeUnit
 
 class UpdateWorker(private val appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
@@ -58,7 +59,7 @@ class UpdateWorker(private val appContext: Context, params: WorkerParameters) : 
         Log.d(TAG, "Checking for updates...")
 
         return try {
-            val updateInfo = GitHubUpdateChecker().use { it.checkUpdate(Settings.githubToken) }
+            val updateInfo = GitHubUpdateChecker().use { it.checkUpdate(UpdateTrack.fromString(Settings.updateTrack), Settings.githubToken) }
 
             if (updateInfo == null) {
                 Log.d(TAG, "No update available")

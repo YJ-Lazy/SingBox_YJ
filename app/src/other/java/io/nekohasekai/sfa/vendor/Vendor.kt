@@ -15,6 +15,7 @@ import io.nekohasekai.sfa.update.UpdateCheckException
 import io.nekohasekai.sfa.update.UpdateInfo
 import io.nekohasekai.sfa.update.UpdateSource
 import io.nekohasekai.sfa.update.UpdateState
+import io.nekohasekai.sfa.update.UpdateTrack
 
 object Vendor : VendorInterface {
     private const val TAG = "Vendor"
@@ -97,7 +98,7 @@ object Vendor : VendorInterface {
 
     override val updateSources = listOf(UpdateSource.GITHUB)
     override fun checkUpdateAsync(): UpdateInfo? =
-        GitHubUpdateChecker().use { it.checkUpdate(Settings.githubToken) }
+        GitHubUpdateChecker().use { it.checkUpdate(UpdateTrack.fromString(Settings.updateTrack), Settings.githubToken) }
 
     override fun scheduleAutoUpdate() {
         UpdateWorker.schedule(io.nekohasekai.sfa.Application.application)

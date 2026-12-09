@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           base_version="$(sed -n 's/^VERSION_NAME=//p' version.properties)"
-          base_run=29
+          base_run=30
           base_code="$(sed -n 's/^VERSION_CODE=//p' version.properties)"
           run="$GITHUB_RUN_NUMBER"
           delta=$((run > base_run ? run - base_run : 0))

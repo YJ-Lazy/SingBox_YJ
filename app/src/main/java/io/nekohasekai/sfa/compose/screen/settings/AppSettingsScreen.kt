@@ -809,7 +809,7 @@ fun AppSettingsScreen(
                         if (Vendor.updateSources.size > 1) {
                             count += 1
                         }
-                        if (Vendor.hasCustomUpdate && Vendor.updateSources.size > 1) {
+                        if (Vendor.hasCustomUpdate) {
                             count += 1
                         }
                         if (Vendor.hasCustomUpdate && !isFDroid) {
@@ -881,7 +881,7 @@ fun AppSettingsScreen(
                     )
                 }
 
-                if (Vendor.hasCustomUpdate && Vendor.updateSources.size > 1) {
+                if (Vendor.hasCustomUpdate) {
                     ListItem(
                         headlineContent = {
                             Text(

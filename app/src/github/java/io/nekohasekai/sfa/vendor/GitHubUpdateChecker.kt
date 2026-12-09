@@ -5,6 +5,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.update.UpdateInfo
+import io.nekohasekai.sfa.update.UpdateTrack
 import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -26,7 +27,7 @@ class GitHubUpdateChecker : Closeable {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun checkUpdate(githubToken: String): UpdateInfo? {
+    fun checkUpdate(track: UpdateTrack, githubToken: String): UpdateInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
 
         val request = client.newRequest()
@@ -40,8 +41,11 @@ class GitHubUpdateChecker : Closeable {
         val installed = parseVersion(BuildConfig.VERSION_NAME) ?: return null
         val releases = json.decodeFromString<List<GitHubRelease>>(request.execute().content.unwrap)
         val release = releases.filter {
-            !it.draft && !it.prerelease && APP_RELEASE_TAG.matches(it.tagName) &&
-                parseVersion(it.version)?.let { candidate -> compareVersion(candidate, installed) > 0 } == true &&
+            if (it.draft || !APP_RELEASE_TAG.matches(it.tagName)) return@filter false
+            val candidate = parseVersion(it.version) ?: return@filter false
+            val isBeta = candidate[3] > 0
+            it.prerelease == isBeta && (track == UpdateTrack.BETA || !isBeta) &&
+                compareVersion(candidate, installed) > 0 &&
                 it.asset(METADATA_FILENAME) != null && it.apkAsset() != null
         }.reduceOrNull { best, candidate ->
             if (compareVersion(requireNotNull(parseVersion(candidate.version)), requireNotNull(parseVersion(best.version))) > 0) {
@@ -61,7 +65,7 @@ class GitHubUpdateChecker : Closeable {
             downloadUrl = apk.browserDownloadUrl,
             releaseUrl = "$WEB_REPO/releases/tag/${release.tagName}",
             releaseNotes = release.body,
-            isPrerelease = false,
+            isPrerelease = release.prerelease,
             fileSize = apk.size,
         )
     }
