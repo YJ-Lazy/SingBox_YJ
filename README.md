@@ -4,6 +4,10 @@ YJ-Network is an independently maintained Android client built around the sing-b
 
 The upstream configuration, profiles, subscriptions, proxy groups and VPN service remain intact. Experimental Root modes use the AsteriskBOX v1.2.4 native supervisor, isolated Root CLI library, launcher and helper binaries: TUN, TPROXY, TUN2SOCKS, eBPF and BPF2SOCKS. See [Root backend documentation](docs/root-backend.md) for implementation, source and limitations.
 
+## New remote profile rewrite
+
+On the New Profile screen, remote profiles include an explicit **Fetch & rewrite** action. It downloads the provider response, applies the built-in 星 v7 template, validates the result with the bundled libbox core, and caches the exact response for profile creation. If the user creates the profile after a successful rewrite, built-in mode A is stored for future manual and scheduled updates. Without pressing the button, remote subscriptions keep the default no-rewrite behavior. Changing the URL or profile name invalidates the prepared result.
+
 ## Debug builds
 
 The Debug workflow restores the verified, versioned `libbox.aar` from this repository's Releases. If no matching core exists, it builds only missing libraries and publishes the merged and per-ABI AARs with SHA256SUMS as a permanent core release. The tag identifies the exact upstream revision, Go/NDK versions and binding recipe. App-only updates reuse the published VPN AAR. The independent Root CLI core is built with Clash API from pinned AndroidLibBoxLite source and also reused via a checksummed versioned component release; it does not replace the VPN AAR. Core releases are not app update releases. arm64-v8a and universal Debug APKs are uploaded separately without ZIP wrapping. No upstream signing secrets are required.

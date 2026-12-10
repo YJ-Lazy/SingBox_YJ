@@ -85,11 +85,29 @@ object SubscriptionUpdater {
     }
 
     // Save a provider snapshot at first import, before the profile becomes selectable.
-    fun saveInitial(profile: Profile, raw: String) {
-        Libbox.checkConfig(raw)
+    fun saveInitial(
+        profile: Profile,
+        raw: String,
+        overrideMode: Int = TypedProfile.OVERRIDE_NONE,
+    ) {
+        require(raw.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_CONFIG) {
+            "Subscription exceeds 4 MiB"
+        }
+        val effective = when (overrideMode) {
+            TypedProfile.OVERRIDE_NONE -> raw
+            TypedProfile.OVERRIDE_BUILT_IN -> {
+                val template = Application.application.assets.open("subscription/star-v7.json")
+                    .bufferedReader().use { it.readText() }
+                OverrideEngine.builtin(raw, template, profile.name)
+            }
+            else -> error("Only the built-in rewrite can be selected while creating a new remote profile")
+        }
+        // Validate the rewritten/effective config, not the legacy provider payload.
+        Libbox.checkConfig(effective)
         val record = JsonObject(mapOf("url" to JsonPrimitive(profile.typed.remoteURL), "raw" to JsonPrimitive(raw)))
         write(snapshot(profile), record.toString().toByteArray(Charsets.UTF_8))
-        write(File(profile.typed.path), raw.toByteArray(Charsets.UTF_8))
+        write(File(profile.typed.path), effective.toByteArray(Charsets.UTF_8))
+        profile.typed.subscriptionOverrideMode = overrideMode
     }
 
     suspend fun refresh(id: Long): Profile = lock.withLock {

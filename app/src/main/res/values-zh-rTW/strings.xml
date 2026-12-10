@@ -142,6 +142,11 @@
     <string name="profile_type">類型</string>
     <string name="profile_source">來源</string>
     <string name="profile_import_file">匯入檔案</string>
+    <string name="subscription_rewrite">拉取並覆寫</string>
+    <string name="subscription_rewrite_again">重新拉取並覆寫</string>
+    <string name="subscription_rewrite_success">覆寫成功。建立後將使用內建指令碼 A · 星 v7，後續更新也會自動覆寫。</string>
+    <string name="subscription_rewrite_failed">拉取或覆寫失敗：%1$s</string>
+    <string name="subscription_rewrite_stale">訂閱網址或設定名稱已變更，請重新覆寫。</string>
     <string name="profile_create">建立</string>
     <string name="profile_share_url">以 QR 碼分享 URL</string>
     <string name="profile_input_required">必填</string>

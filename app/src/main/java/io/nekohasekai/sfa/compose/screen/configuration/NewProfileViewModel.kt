@@ -10,6 +10,7 @@ import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.subscription.OverrideEngine
 import io.nekohasekai.sfa.subscription.SubscriptionUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,11 @@ data class NewProfileUiState(
     // Remote profile fields
     val remoteUrl: String = "",
     val autoUpdate: Boolean = true,
+    val isRewriting: Boolean = false,
+    val rewriteReady: Boolean = false,
+    val rewriteMessage: String? = null,
+    val preparedRemoteRaw: String? = null,
+    val preparedRemoteUrl: String? = null,
     val autoUpdateInterval: Int = 60,
     // File import
     val importUri: Uri? = null,
@@ -89,12 +95,24 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 name = name,
                 nameError = if (name.isNotBlank()) null else it.nameError,
+                rewriteReady = false,
+                rewriteMessage = null,
+                preparedRemoteRaw = null,
+                preparedRemoteUrl = null,
             )
         }
     }
 
     fun updateProfileType(type: ProfileType) {
-        _uiState.update { it.copy(profileType = type) }
+        _uiState.update {
+            it.copy(
+                profileType = type,
+                rewriteReady = false,
+                rewriteMessage = null,
+                preparedRemoteRaw = null,
+                preparedRemoteUrl = null,
+            )
+        }
     }
 
     fun updateProfileSource(source: ProfileSource) {
@@ -111,7 +129,82 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 remoteUrl = url,
                 remoteUrlError = if (url.isNotBlank()) null else it.remoteUrlError,
+                rewriteReady = false,
+                rewriteMessage = null,
+                preparedRemoteRaw = null,
+                preparedRemoteUrl = null,
             )
+        }
+    }
+
+    /**
+     * Fetches a remote sing-box subscription, applies the built-in 星 v7 rewrite,
+     * and validates the rewritten result against the bundled 1.15 core before
+     * allowing the user to create the profile.
+     */
+    fun rewriteRemoteSubscription() {
+        val state = _uiState.value
+        val context = getApplication<Application>()
+        if (state.remoteUrl.isBlank()) {
+            _uiState.update { it.copy(remoteUrlError = context.getString(R.string.profile_input_required)) }
+            return
+        }
+        if (state.name.isBlank()) {
+            _uiState.update { it.copy(nameError = context.getString(R.string.profile_input_required)) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRewriting = true,
+                    rewriteReady = false,
+                    rewriteMessage = null,
+                    preparedRemoteRaw = null,
+                    preparedRemoteUrl = null,
+                )
+            }
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    HTTPClient().use { it.getString(state.remoteUrl) }
+                        .also { require(it.isNotBlank()) { context.getString(R.string.error_empty_configuration) } }
+                }
+                withContext(Dispatchers.IO) {
+                    val template = context.assets.open("subscription/star-v7.json")
+                        .bufferedReader().use { it.readText() }
+                    val rewritten = OverrideEngine.builtin(raw, template, state.name)
+                    Libbox.checkConfig(rewritten)
+                }
+                _uiState.update { current ->
+                    if (current.remoteUrl != state.remoteUrl || current.name != state.name) {
+                        current.copy(
+                            isRewriting = false,
+                            rewriteReady = false,
+                            rewriteMessage = context.getString(R.string.subscription_rewrite_stale),
+                        )
+                    } else {
+                        current.copy(
+                            isRewriting = false,
+                            rewriteReady = true,
+                            rewriteMessage = context.getString(R.string.subscription_rewrite_success),
+                            preparedRemoteRaw = raw,
+                            preparedRemoteUrl = state.remoteUrl,
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isRewriting = false,
+                        rewriteReady = false,
+                        rewriteMessage = context.getString(
+                            R.string.subscription_rewrite_failed,
+                            e.message ?: context.getString(R.string.error_invalid_configuration, ""),
+                        ),
+                        preparedRemoteRaw = null,
+                        preparedRemoteUrl = null,
+                    )
+                }
+            }
         }
     }
 
@@ -147,6 +240,7 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
     fun validateAndCreateProfile(): Boolean {
         val state = _uiState.value
         val context = getApplication<Application>()
+        if (state.isRewriting) return false
 
         // Clear previous errors
         _uiState.update {
@@ -299,9 +393,16 @@ class NewProfileViewModel(application: Application) : AndroidViewModel(applicati
         val configFile = File(configDirectory, "$fileID.json")
         typedProfile.path = configFile.path
 
-        // Fetch initial config - this MUST succeed for remote profiles
-        val content = HTTPClient().use { it.getString(state.remoteUrl) }
-        SubscriptionUpdater.saveInitial(profile, content)
+        // Reuse the exact response that was previewed by the rewrite button.
+        // Without an explicit rewrite action, preserve the provider response as-is.
+        val prepared = state.rewriteReady && state.preparedRemoteUrl == state.remoteUrl
+        val content = if (prepared) {
+            state.preparedRemoteRaw ?: error("Rewritten subscription preview expired")
+        } else {
+            HTTPClient().use { it.getString(state.remoteUrl) }
+        }
+        val overrideMode = if (prepared) TypedProfile.OVERRIDE_BUILT_IN else TypedProfile.OVERRIDE_NONE
+        SubscriptionUpdater.saveInitial(profile, content, overrideMode)
 
         // Create profile in database and select it
         ProfileManager.create(profile, andSelect = true)

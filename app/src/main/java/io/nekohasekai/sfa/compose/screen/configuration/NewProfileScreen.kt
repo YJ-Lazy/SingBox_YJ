@@ -510,6 +510,44 @@ fun NewProfileScreen(
                             },
                         )
 
+                        OutlinedButton(
+                            onClick = viewModel::rewriteRemoteSubscription,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !uiState.isRewriting && !uiState.isSaving && uiState.remoteUrl.isNotBlank(),
+                        ) {
+                            if (uiState.isRewriting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.CloudDownload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(
+                                    if (uiState.rewriteReady) R.string.subscription_rewrite_again
+                                    else R.string.subscription_rewrite
+                                ),
+                            )
+                        }
+                        uiState.rewriteMessage?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (uiState.rewriteReady) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+
                         HorizontalDivider()
 
                         Row(
@@ -561,7 +599,7 @@ fun NewProfileScreen(
                 Button(
                     onClick = { viewModel.validateAndCreateProfile() },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !uiState.isSaving,
+                    enabled = !uiState.isSaving && !uiState.isRewriting,
                 ) {
                     if (uiState.isSaving) {
                         CircularProgressIndicator(

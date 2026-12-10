@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverrideEngineTest {
-    private val source = """{"log":{"level":"info","timestamp":true},"outbounds":[{"type":"vless","tag":"JP Tokyo","server":"example.invalid","server_port":443},{"type":"hysteria2","tag":"US New York","server":"example.invalid","server_port":443}]}"""
+    private val source = """{"log":{"level":"info","timestamp":true},"dns":{"servers":[{"tag":"legacy","address":"https://dns.example/dns-query"}]},"outbounds":[{"type":"vless","tag":"JP Tokyo","server":"example.invalid","server_port":443},{"type":"hysteria2","tag":"US New York","server":"example.invalid","server_port":443}]}"""
     private fun template() = java.io.File("src/main/assets/subscription/star-v7.json").readText()
 
     @Test
@@ -38,6 +38,9 @@ class OverrideEngineTest {
         }
         assertEquals(21, result.getValue("route").jsonObject.getValue("rules").jsonArray.size)
         assertEquals(25, result.getValue("route").jsonObject.getValue("rule_set").jsonArray.size)
+        val dnsServers = result.getValue("dns").jsonObject.getValue("servers").jsonArray
+        assertTrue(dnsServers.all { it.jsonObject.containsKey("type") })
+        assertTrue(dnsServers.none { it.jsonObject.containsKey("address") })
     }
 
     @Test(expected = IllegalArgumentException::class)

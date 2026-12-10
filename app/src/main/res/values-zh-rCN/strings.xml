@@ -142,6 +142,11 @@
     <string name="profile_type">类型</string>
     <string name="profile_source">源</string>
     <string name="profile_import_file">导入文件</string>
+    <string name="subscription_rewrite">拉取并复写</string>
+    <string name="subscription_rewrite_again">重新拉取并复写</string>
+    <string name="subscription_rewrite_success">复写成功。创建后将使用内置脚本 A · 星 v7，后续更新也会自动复写。</string>
+    <string name="subscription_rewrite_failed">拉取或复写失败：%1$s</string>
+    <string name="subscription_rewrite_stale">订阅地址或配置名称已更改，请重新复写。</string>
     <string name="profile_create">创建</string>
     <string name="profile_share_url">通过二维码分享 URL</string>
     <string name="profile_input_required">必填</string>
