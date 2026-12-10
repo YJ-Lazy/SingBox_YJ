@@ -32,7 +32,7 @@ Available modes:
 
 The selected mode and custom script source are stored per profile. Existing profiles and newly imported subscriptions default to **Keep original**; upgrading the app must not silently enable rewriting.
 
-**Implementation status:** the profile-specific settings page, mode preference storage, and custom script import/export UI are being developed. The script execution pipeline is not connected yet. Until that pipeline is implemented and validated, remote subscription updates continue to use the original provider content regardless of the saved A/B selection. Do not treat selecting A or B in this development build as an active rewrite.
+**Implementation status:** this development branch includes the profile-specific settings page, per-profile mode preference storage, and custom script editor/import/export UI. The script execution pipeline and its sandboxed runtime are not connected yet. Until that pipeline is implemented and validated, remote subscription updates continue to use the original provider content regardless of the saved A/B selection. Do not treat selecting A or B in this development build as an active rewrite.
 
 The planned execution pipeline will validate generated configurations with the bundled libbox for sing-box `1.15.0-alpha.17`, preserve the last known-good configuration on failure, and share the same behavior between manual and scheduled subscription updates.
 
