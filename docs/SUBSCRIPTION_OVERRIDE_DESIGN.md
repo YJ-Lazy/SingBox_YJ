@@ -12,7 +12,7 @@ Each remote profile has an independent override mode with three choices:
 | Built-in script A | Run the bundled 星 v7 transformation script. | No |
 | Custom script B | Run the script selected/imported/written by the user. | No |
 
-The default is **Keep original / override disabled**. A is bundled and available, but it must never run automatically on a newly imported profile. B is optional and user-selected. A and B are mutually exclusive; there is no chained A-then-B execution unless a future product decision explicitly adds that behavior.
+The default is **Keep original / override disabled**. A is a planned built-in script and must never run automatically on a newly imported profile. B is optional and user-selected. A and B are mutually exclusive; there is no chained A-then-B execution unless a future product decision explicitly adds that behavior.
 
 ## Required behavior
 
@@ -67,6 +67,12 @@ A script failure must be visible to the user. Do not silently fall back to A or 
 The approved 星 v7 template/script asset must be checked into the repository and versioned. It must target sing-box 1.15.0-alpha.17 and preserve the approved DNS, TUN, route, rule-set, selector, and URLTest structure. Node and group tags must be unique and all references must resolve. Do not synthesize or silently omit template rule sets when the approved source asset is unavailable.
 
 ## User interface
+
+The current development branch adds a dedicated Subscription scripts page from each remote profile editor. It follows the existing Material 3 layout, card, list, and navigation patterns rather than replacing the app's existing UI. The page provides the three mode choices, a custom source editor, import/export actions, save feedback, and an execution-status panel.
+
+The mode preference and custom script file path are persisted per profile. Existing serialized profile data remains backward-compatible and resolves to NONE when it does not contain the new fields.
+
+The UI is groundwork only: script execution is not connected yet. Selecting A or B currently stores the preference and custom source but does not rewrite subscription updates; updates continue to use provider content unchanged until the execution pipeline is implemented and tested.
 
 In each remote profile's settings, provide a clear override selector:
 - 保留原订阅（默认）
