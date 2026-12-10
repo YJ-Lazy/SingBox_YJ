@@ -20,6 +20,22 @@ Configure repository Actions secrets `RELEASE_KEYSTORE_BASE64` (base64 of the pe
 
 A release must include both signed standalone APKs, the separately installable SingBox YJ Enhance ZIP, all five libbox AARs, the four-ABI Root backend archive, version metadata and SHA256SUMS. Notes list component versions, changes, and file purposes. The draft remains unpublished if any build, signature check, checksum, or upload fails. The published core-only release remains available for reuse; new core-only releases do not replace the latest application release.
 
+## Subscription script overrides / 订阅脚本覆写
+
+Remote profiles are being prepared for per-profile subscription script overrides. The profile editor keeps the existing SingBox_YJ layout and adds a dedicated **Subscription scripts** page.
+
+Available modes:
+
+- **Keep original (default):** preserve the provider's subscription content without rewriting.
+- **Built-in script A — 星 v7:** the planned built-in rewrite template targeting sing-box `1.15.0-alpha.17`.
+- **Custom script B:** edit, import, export, and store a custom script for an individual remote profile.
+
+The selected mode and custom script source are stored per profile. Existing profiles and newly imported subscriptions default to **Keep original**; upgrading the app must not silently enable rewriting.
+
+**Implementation status:** this development branch includes the profile-specific settings page, per-profile mode preference storage, and custom script editor/import/export UI. The script execution pipeline and its sandboxed runtime are not connected yet. Until that pipeline is implemented and validated, remote subscription updates continue to use the original provider content regardless of the saved A/B selection. Do not treat selecting A or B in this development build as an active rewrite.
+
+The planned execution pipeline will validate generated configurations with the bundled libbox for sing-box `1.15.0-alpha.17`, preserve the last known-good configuration on failure, and share the same behavior between manual and scheduled subscription updates.
+
 ## Documentation
 
 https://sing-box.sagernet.org/installation/clients/sfa/

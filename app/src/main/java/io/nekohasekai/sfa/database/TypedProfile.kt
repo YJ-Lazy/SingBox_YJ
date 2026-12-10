@@ -39,6 +39,8 @@ class TypedProfile() : Parcelable {
     var lastUpdated: Date = Date(0)
     var autoUpdate: Boolean = false
     var autoUpdateInterval = 60
+    var subscriptionOverrideMode = OVERRIDE_NONE
+    var customOverrideScriptPath = ""
 
     constructor(reader: Parcel) : this() {
         val version = reader.readInt()
@@ -50,21 +52,31 @@ class TypedProfile() : Parcelable {
         if (version >= 1) {
             autoUpdateInterval = reader.readInt()
         }
+        if (version >= 2) {
+            subscriptionOverrideMode = reader.readInt().coerceIn(OVERRIDE_NONE, OVERRIDE_CUSTOM)
+            customOverrideScriptPath = reader.readString() ?: ""
+        }
     }
 
     override fun writeToParcel(writer: Parcel, flags: Int) {
-        writer.writeInt(1)
+        writer.writeInt(2)
         writer.writeString(path)
         writer.writeInt(type.ordinal)
         writer.writeString(remoteURL)
         writer.writeInt(if (autoUpdate) 1 else 0)
         writer.writeLong(lastUpdated.time)
         writer.writeInt(autoUpdateInterval)
+        writer.writeInt(subscriptionOverrideMode)
+        writer.writeString(customOverrideScriptPath)
     }
 
     override fun describeContents(): Int = 0
 
     companion object CREATOR : Parcelable.Creator<TypedProfile> {
+        const val OVERRIDE_NONE = 0
+        const val OVERRIDE_BUILT_IN = 1
+        const val OVERRIDE_CUSTOM = 2
+
         override fun createFromParcel(parcel: Parcel): TypedProfile = TypedProfile(parcel)
 
         override fun newArray(size: Int): Array<TypedProfile?> = arrayOfNulls(size)
