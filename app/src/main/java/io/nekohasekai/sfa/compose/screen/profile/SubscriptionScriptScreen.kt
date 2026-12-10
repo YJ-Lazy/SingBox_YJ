@@ -75,12 +75,14 @@ fun SubscriptionScriptScreen(
     var isLoading by remember { mutableStateOf(true) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var executionStatus by remember { mutableStateOf<SubscriptionUpdater.ExecutionStatus?>(null) }
 
     LaunchedEffect(profileId) {
         try {
             val loaded = withContext(Dispatchers.IO) { ProfileManager.get(profileId) }
             profile = loaded
             if (loaded != null) {
+                executionStatus = withContext(Dispatchers.IO) { SubscriptionUpdater.status(loaded) }
                 mode = loaded.typed.subscriptionOverrideMode
                 script = withContext(Dispatchers.IO) {
                     loaded.typed.customOverrideScriptPath
@@ -310,11 +312,10 @@ fun SubscriptionScriptScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = if (currentProfile.typed.subscriptionOverrideMode == TypedProfile.OVERRIDE_NONE) {
-                        stringResource(R.string.subscription_override_keep_original)
-                    } else {
-                        currentProfile.typed.lastUpdated.toString()
-                    },
+                    text = executionStatus?.let {
+                        val label = if (it.success) R.string.subscription_script_execution_success else R.string.subscription_script_execution_failed
+                        stringResource(label, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.time)))
+                    } ?: stringResource(R.string.subscription_script_not_run),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -345,10 +346,12 @@ fun SubscriptionScriptScreen(
                         }
                     }.onSuccess {
                         profile = it
+                        executionStatus = withContext(Dispatchers.IO) { SubscriptionUpdater.status(it) }
                         errorMessage = null
                         android.widget.Toast.makeText(context, R.string.subscription_script_saved, android.widget.Toast.LENGTH_SHORT).show()
                     }.onFailure {
                         errorMessage = it.message
+                        executionStatus = withContext(Dispatchers.IO) { SubscriptionUpdater.status(currentProfile) }
                     }
                     isSaving = false
                 }

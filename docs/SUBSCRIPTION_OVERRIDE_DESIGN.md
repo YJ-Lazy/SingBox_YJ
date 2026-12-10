@@ -94,3 +94,7 @@ When CUSTOM is selected, show the custom script selector/editor and import/expor
 ## Current repository observations
 
 The existing remote update paths fetch content, call Libbox.checkConfig, and write directly to the profile path. Both scheduled and manual update paths must be routed through one shared pipeline. The current repository does not yet contain the approved 星 v7 script asset or a sandboxed custom-script runtime; these are prerequisites for enabling A and B safely. The current profile model also needs a persisted per-profile override mode and a raw-source snapshot path.
+
+## Implementation checkpoint
+
+The dev branch now includes a bounded JSON Merge Patch v1 interpreter instead of arbitrary JavaScript, the bundled node-free v7 template, the shared manual/scheduled refresh path, provider snapshots, exception rollback, mode switching and execution status. See [script format](subscription-script-v1.md). Native validation, Android builds and on-device tests remain necessary. Multi-file updates are not crash-atomic. Offline BPF import remains supported; provider snapshots are created only from actual provider responses.

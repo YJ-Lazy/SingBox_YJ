@@ -742,7 +742,7 @@
     <string name="subscription_script_export">匯出</string>
     <string name="subscription_script_save">儲存設定</string>
     <string name="subscription_script_status">執行狀態</string>
-    <string name="subscription_script_not_run">目前版本尚未執行指令碼。</string>
+    <string name="subscription_script_not_run">暫無執行記錄。</string>
     <string name="subscription_script_not_connected">儲存前驗證設定，失敗保留原設定。自訂指令碼採用版本 1 的 JSON 合併補丁，不執行任意程式碼。</string>
     <string name="subscription_script_saved">指令碼設定已儲存</string>
     <string name="subscription_script_empty">選擇自訂指令碼 B 前，請先編寫或匯入指令碼。</string>
@@ -750,4 +750,6 @@
     <string name="subscription_script_file_error">無法讀取或寫入所選指令碼檔案。</string>
     <string name="subscription_script_exported">指令碼已匯出</string>
 
+    <string name="subscription_script_execution_success">最近執行：%1$s · 成功</string>
+    <string name="subscription_script_execution_failed">最近執行：%1$s · 失敗；保留上次有效設定</string>
 </resources>

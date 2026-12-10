@@ -239,14 +239,9 @@ class ProfileImportHandler(private val context: Context) {
         val configDirectory = File(context.filesDir, "configs").also { it.mkdirs() }
         val configFile = File(configDirectory, "$fileID.json")
         typedProfile.path = configFile.path
-        if (typedProfile.type == TypedProfile.Type.Remote) {
-            // A shared BPF may contain an already transformed config; refresh from its provider before saving a raw snapshot.
-            val raw = HTTPClient().use { it.getString(typedProfile.remoteURL) }
-            SubscriptionUpdater.saveInitial(profile, raw)
-            typedProfile.lastUpdated = Date()
-        } else {
-            configFile.writeText(content.config)
-        }
+        // Preserve offline BPF import. Its config may already be transformed,
+        // so the first provider refresh or explicit override creates a raw snapshot.
+        configFile.writeText(content.config)
 
         // Create profile in database and select it
         ProfileManager.create(profile, andSelect = true)
