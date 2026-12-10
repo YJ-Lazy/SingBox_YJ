@@ -242,7 +242,9 @@ Execution limits and restrictions:
 
 The result remains a normal sing-box configuration and can therefore enable functionality supported by sing-box itself. Only use scripts from trusted sources. Every result must pass native libbox validation before it becomes active.
 
-### Supported input and current limitations
+### Test status, supported input and current limitations
+
+**Device test status: the subscription override entry point has been tested on a real device and confirmed working.**
 
 The override engine currently accepts **native sing-box JSON**. Direct Clash YAML conversion and node-share-link parsing are not part of this rewrite pipeline. Unsupported input formats or invalid rewrite results preserve the previous active configuration and report an error.
 
