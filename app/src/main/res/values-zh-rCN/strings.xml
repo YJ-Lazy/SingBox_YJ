@@ -755,4 +755,28 @@
     <string name="yj_module_install">安装 DNS 模块</string>
     <string name="yj_module_confirm">使用当前 Root 管理器安装固定版本 SingBox YJ Enhance？需已安装 Zygisk Next，不会自动重启或启用 LSPosed。</string>
     <string name="yj_root_module_reboot">模块安装完成，请在合适时手动重启，检查模块状态后再启用 DNS 增强。</string>
+
+    <!-- 订阅脚本覆写 -->
+    <string name="subscription_scripts">订阅脚本</string>
+    <string name="subscription_scripts_description">选择此远程订阅的处理方式。</string>
+    <string name="subscription_override_mode">覆写模式</string>
+    <string name="subscription_override_keep_original">保留原订阅</string>
+    <string name="subscription_override_keep_original_desc">原样使用机场返回的配置，不执行任何覆写。默认选项。</string>
+    <string name="subscription_override_builtin">内置脚本 A · 星 v7</string>
+    <string name="subscription_override_builtin_desc">使用面向 sing-box 1.15.0-alpha.17 的星 v7 模板。</string>
+    <string name="subscription_override_custom">自定义脚本 B</string>
+    <string name="subscription_override_custom_desc">为此订阅编辑或导入自定义脚本。</string>
+    <string name="subscription_script_editor">脚本内容</string>
+    <string name="subscription_script_import">导入</string>
+    <string name="subscription_script_export">导出</string>
+    <string name="subscription_script_save">保存设置</string>
+    <string name="subscription_script_status">执行状态</string>
+    <string name="subscription_script_not_run">当前版本尚未执行脚本。</string>
+    <string name="subscription_script_not_connected">当前页面可以保存模式选择和脚本内容，但脚本执行引擎尚未接入，因此订阅更新仍会原样使用机场返回的内容。</string>
+    <string name="subscription_script_saved">脚本设置已保存</string>
+    <string name="subscription_script_empty">选择自定义脚本 B 前，请先编写或导入脚本。</string>
+    <string name="subscription_script_profile_not_found">找不到此远程订阅。</string>
+    <string name="subscription_script_file_error">无法读取或写入所选脚本文件。</string>
+    <string name="subscription_script_exported">脚本已导出</string>
+
 </resources>
