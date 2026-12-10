@@ -726,4 +726,28 @@
     <string name="taildrop_dismiss">關閉</string>
     <string name="taildrop_open_app">開啟 sing-box</string>
     <string name="taildrop_notification_title">正在傳送檔案</string>
+
+    <!-- 訂閱指令碼覆寫 -->
+    <string name="subscription_scripts">訂閱指令碼</string>
+    <string name="subscription_scripts_description">選擇此遠端訂閱的處理方式。</string>
+    <string name="subscription_override_mode">覆寫模式</string>
+    <string name="subscription_override_keep_original">保留原始訂閱</string>
+    <string name="subscription_override_keep_original_desc">原樣使用服務商傳回的設定，不執行覆寫。預設選項。</string>
+    <string name="subscription_override_builtin">內建指令碼 A · 星 v7</string>
+    <string name="subscription_override_builtin_desc">使用適用於 sing-box 1.15.0-alpha.17 的星 v7 範本。</string>
+    <string name="subscription_override_custom">自訂指令碼 B</string>
+    <string name="subscription_override_custom_desc">為此訂閱編輯或匯入自訂指令碼。</string>
+    <string name="subscription_script_editor">指令碼內容</string>
+    <string name="subscription_script_import">匯入</string>
+    <string name="subscription_script_export">匯出</string>
+    <string name="subscription_script_save">儲存設定</string>
+    <string name="subscription_script_status">執行狀態</string>
+    <string name="subscription_script_not_run">目前版本尚未執行指令碼。</string>
+    <string name="subscription_script_not_connected">此頁面目前可儲存模式選擇和指令碼內容，但指令碼執行引擎尚未接入，因此訂閱更新仍會原樣使用服務商傳回的內容。</string>
+    <string name="subscription_script_saved">指令碼設定已儲存</string>
+    <string name="subscription_script_empty">選擇自訂指令碼 B 前，請先編寫或匯入指令碼。</string>
+    <string name="subscription_script_profile_not_found">找不到此遠端訂閱。</string>
+    <string name="subscription_script_file_error">無法讀取或寫入所選指令碼檔案。</string>
+    <string name="subscription_script_exported">指令碼已匯出</string>
+
 </resources>
