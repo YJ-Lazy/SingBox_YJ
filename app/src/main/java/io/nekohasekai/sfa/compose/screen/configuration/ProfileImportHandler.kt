@@ -9,6 +9,8 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
+import io.nekohasekai.sfa.subscription.SubscriptionUpdater
+import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -236,8 +238,15 @@ class ProfileImportHandler(private val context: Context) {
         val fileID = ProfileManager.nextFileID()
         val configDirectory = File(context.filesDir, "configs").also { it.mkdirs() }
         val configFile = File(configDirectory, "$fileID.json")
-        configFile.writeText(content.config)
         typedProfile.path = configFile.path
+        if (typedProfile.type == TypedProfile.Type.Remote) {
+            // A shared BPF may contain an already transformed config; refresh from its provider before saving a raw snapshot.
+            val raw = HTTPClient().use { it.getString(typedProfile.remoteURL) }
+            SubscriptionUpdater.saveInitial(profile, raw)
+            typedProfile.lastUpdated = Date()
+        } else {
+            configFile.writeText(content.config)
+        }
 
         // Create profile in database and select it
         ProfileManager.create(profile, andSelect = true)
@@ -260,12 +269,12 @@ class ProfileImportHandler(private val context: Context) {
                 userOrder = ProfileManager.nextOrder()
             }
 
-        // Create empty config file for remote profile
+        // Fetch and validate the initial provider response
         val fileID = ProfileManager.nextFileID()
         val configDirectory = File(context.filesDir, "configs").also { it.mkdirs() }
         val configFile = File(configDirectory, "$fileID.json")
-        configFile.writeText("{}")
         typedProfile.path = configFile.path
+        SubscriptionUpdater.saveInitial(profile, HTTPClient().use { it.getString(url) })
 
         // Create profile in database and select it
         ProfileManager.create(profile, andSelect = true)

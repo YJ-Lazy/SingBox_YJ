@@ -213,6 +213,7 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
                 // Update UI state with new original values
                 _uiState.update {
                     it.copy(
+                        profile = profile,
                         originalName = state.name,
                         originalIcon = state.icon,
                         originalRemoteUrl = state.remoteUrl,

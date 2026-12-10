@@ -8,6 +8,8 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.HTTPClient
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -46,6 +48,14 @@ object SubscriptionUpdater {
 
     private fun fetch(profile: Profile): String = HTTPClient().use { it.getString(profile.typed.remoteURL) }
 
+    // Save a provider snapshot at first import, before the profile becomes selectable.
+    fun saveInitial(profile: Profile, raw: String) {
+        Libbox.checkConfig(raw)
+        val record = JsonObject(mapOf("url" to JsonPrimitive(profile.typed.remoteURL), "raw" to JsonPrimitive(raw)))
+        write(snapshot(profile), record.toString().toByteArray(Charsets.UTF_8))
+        write(File(profile.typed.path), raw.toByteArray(Charsets.UTF_8))
+    }
+
     suspend fun refresh(id: Long): Profile = lock.withLock {
         val profile = ProfileManager.get(id) ?: error("Profile not found")
         require(profile.typed.type == TypedProfile.Type.Remote)
@@ -68,7 +78,7 @@ object SubscriptionUpdater {
     }
 
     private suspend fun apply(profile: Profile, raw: String, mode: Int, script: String, changing: Boolean): Profile {
-        require(raw.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_CONFIG) { "Subscription exceeds 4 MiB" }
+        if (mode != TypedProfile.OVERRIDE_NONE) require(raw.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_CONFIG) { "Subscription exceeds 4 MiB" }
         require(script.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_SCRIPT) { "Script exceeds 256 KiB" }
         val effective = when (mode) {
             TypedProfile.OVERRIDE_NONE -> raw
@@ -86,7 +96,10 @@ object SubscriptionUpdater {
         val bytes = effective.toByteArray(Charsets.UTF_8)
         val changed = beforeActive?.contentEquals(bytes) != true
         val oldScript = profile.typed.customOverrideScriptPath
+        val oldMode = profile.typed.subscriptionOverrideMode
+        val oldUpdated = profile.typed.lastUpdated
         var newScript: File? = null
+        withContext(NonCancellable) {
         try {
             if (changing && mode == TypedProfile.OVERRIDE_CUSTOM) {
                 val dir = File(Application.application.filesDir, "subscription-scripts").apply { mkdirs() }
@@ -99,16 +112,22 @@ object SubscriptionUpdater {
             if (changed) write(active, bytes)
             profile.typed.subscriptionOverrideMode = mode
             if (!changing) profile.typed.lastUpdated = Date()
-            check(ProfileManager.update(profile) == 1) { "Profile update failed" }
+            check(ProfileManager.updateSubscription(profile) == 1) { "Profile update failed" }
         } catch (e: Exception) {
             runCatching { write(active, beforeActive) }.onFailure { e.addSuppressed(it) }
             runCatching { write(original, beforeRaw) }.onFailure { e.addSuppressed(it) }
+            profile.typed.subscriptionOverrideMode = oldMode
+            profile.typed.customOverrideScriptPath = oldScript
+            profile.typed.lastUpdated = oldUpdated
             newScript?.delete()
             throw e
         }
-        if (newScript != null && oldScript.isNotEmpty() && oldScript != newScript.absolutePath) {
-            val previous = File(oldScript)
-            if (previous.parentFile == newScript.parentFile) previous.delete()
+        newScript?.let { committed ->
+            if (oldScript.isNotEmpty() && oldScript != committed.absolutePath) {
+                val previous = File(oldScript)
+                if (previous.parentFile == committed.parentFile) previous.delete()
+            }
+        }
         }
         if (changed && profile.id == Settings.selectedProfile) {
             runCatching { Libbox.newStandaloneCommandClient().serviceReload() }

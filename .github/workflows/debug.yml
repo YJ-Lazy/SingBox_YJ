@@ -504,7 +504,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleOtherDebug
+          ./gradlew --no-daemon :app:testOtherDebugUnitTest :app:assembleOtherDebug
       - name: Prepare standalone APK files
         if: env.PUBLISH_RELEASE != 'true'
         shell: bash
@@ -521,7 +521,7 @@ jobs:
         if: env.PUBLISH_RELEASE != 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist-apk/SingBox_YJ-debug-arm64-v8a-${{ github.run_number }}.apk
+          path: dist-apk/YJ-Network-debug-arm64-v8a-${{ github.run_number }}.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -530,7 +530,7 @@ jobs:
         if: env.PUBLISH_RELEASE != 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist-apk/SingBox_YJ-debug-universal-${{ github.run_number }}.apk
+          path: dist-apk/YJ-Network-debug-universal-${{ github.run_number }}.apk
           archive: false
           if-no-files-found: error
           retention-days: 14

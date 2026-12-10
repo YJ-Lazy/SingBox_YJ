@@ -59,6 +59,14 @@ object ProfileManager {
         }
     }
 
+    // Do not report observer errors as a failed database commit; the updater
+    // has already installed a validated candidate when this method returns.
+    suspend fun updateSubscription(profile: Profile): Int {
+        val count = instance.profileDao().update(profile)
+        if (count == 1) runCatching { onProfilesChanged() }
+        return count
+    }
+
     suspend fun update(profiles: List<Profile>): Int {
         try {
             return instance.profileDao().update(profiles)
