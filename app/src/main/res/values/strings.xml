@@ -784,4 +784,28 @@
     <string name="yj_module_install">Install DNS module</string>
     <string name="yj_module_confirm">Install the pinned upstream SingBox YJ Enhance package using your root manager? Zygisk Next must already be installed. This does not reboot or enable LSPosed.</string>
     <string name="yj_root_module_reboot">Module installation completed. Reboot manually when ready; check status before enabling DNS enhancement.</string>
+
+    <!-- Subscription script overrides -->
+    <string name="subscription_scripts">Subscription scripts</string>
+    <string name="subscription_scripts_description">Choose how this remote subscription is handled.</string>
+    <string name="subscription_override_mode">Override mode</string>
+    <string name="subscription_override_keep_original">Keep original subscription</string>
+    <string name="subscription_override_keep_original_desc">Use the provider response without rewriting. This is the default.</string>
+    <string name="subscription_override_builtin">Built-in script A · 星 v7</string>
+    <string name="subscription_override_builtin_desc">The 星 v7 template for sing-box 1.15.0-alpha.17.</string>
+    <string name="subscription_override_custom">Custom script B</string>
+    <string name="subscription_override_custom_desc">Edit or import a script for this subscription.</string>
+    <string name="subscription_script_editor">Script source</string>
+    <string name="subscription_script_import">Import</string>
+    <string name="subscription_script_export">Export</string>
+    <string name="subscription_script_save">Save settings</string>
+    <string name="subscription_script_status">Execution status</string>
+    <string name="subscription_script_not_run">No script has run in this build.</string>
+    <string name="subscription_script_not_connected">This page currently saves the selected mode and script. Script execution is not connected yet, so subscription updates continue to use the original provider content.</string>
+    <string name="subscription_script_saved">Script settings saved</string>
+    <string name="subscription_script_empty">Add or import a script before selecting Custom script B.</string>
+    <string name="subscription_script_profile_not_found">The remote profile could not be found.</string>
+    <string name="subscription_script_file_error">Unable to read or write the selected script file.</string>
+    <string name="subscription_script_exported">Script exported</string>
+
 </resources>
