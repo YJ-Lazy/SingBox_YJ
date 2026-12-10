@@ -58,6 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import io.nekohasekai.sfa.subscription.SubscriptionUpdater
+import io.nekohasekai.sfa.subscription.OverrideEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +104,17 @@ fun SubscriptionScriptScreen(
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                                val buffer = CharArray(4096)
+                                val result = StringBuilder()
+                                while (true) {
+                                    val count = reader.read(buffer)
+                                    if (count < 0) break
+                                    require(result.length + count <= OverrideEngine.MAX_SCRIPT) { "Script exceeds size limit" }
+                                    result.append(buffer, 0, count)
+                                }
+                                result.toString().also { require(it.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_SCRIPT) }
+                            }
                                 ?: error(context.getString(R.string.subscription_script_file_error))
                         }
                     }.onSuccess {
@@ -117,7 +129,7 @@ fun SubscriptionScriptScreen(
         }
 
     val exportLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
             if (uri != null) {
                 scope.launch {
                     runCatching {
@@ -252,11 +264,11 @@ fun SubscriptionScriptScreen(
                     }
                     OutlinedTextField(
                         value = script,
-                        onValueChange = { script = it },
+                        onValueChange = { if (it.length <= OverrideEngine.MAX_SCRIPT) script = it },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 10,
                         maxLines = 18,
-                        placeholder = { Text("// Paste or write your subscription override script here") },
+                        placeholder = { Text("{\"version\":1,\"patch\":{\"log\":{\"level\":\"warn\"}}}") },
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -271,7 +283,7 @@ fun SubscriptionScriptScreen(
                             Text(stringResource(R.string.subscription_script_import))
                         }
                         TextButton(
-                            onClick = { exportLauncher.launch("profile-$profileId-override.txt") },
+                            onClick = { exportLauncher.launch("profile-$profileId-override.json") },
                             enabled = script.isNotBlank(),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -298,7 +310,11 @@ fun SubscriptionScriptScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = stringResource(R.string.subscription_script_not_run),
+                    text = if (currentProfile.typed.subscriptionOverrideMode == TypedProfile.OVERRIDE_NONE) {
+                        stringResource(R.string.subscription_override_keep_original)
+                    } else {
+                        currentProfile.typed.lastUpdated.toString()
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -325,16 +341,7 @@ fun SubscriptionScriptScreen(
                     isSaving = true
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            val latest = ProfileManager.get(profileId) ?: error(context.getString(R.string.subscription_script_profile_not_found))
-                            latest.typed.subscriptionOverrideMode = selectedMode
-                            if (scriptContent.isNotBlank()) {
-                                val scriptDirectory = File(context.filesDir, "subscription-scripts").apply { mkdirs() }
-                                val scriptFile = File(scriptDirectory, "profile-$profileId.txt")
-                                scriptFile.writeText(scriptContent)
-                                latest.typed.customOverrideScriptPath = scriptFile.absolutePath
-                            }
-                            ProfileManager.update(latest)
-                            latest
+                            SubscriptionUpdater.configure(profileId, selectedMode, scriptContent)
                         }
                     }.onSuccess {
                         profile = it

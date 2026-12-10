@@ -1,0 +1,118 @@
+package io.nekohasekai.sfa.subscription
+
+import android.util.AtomicFile
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.sfa.Application
+import io.nekohasekai.sfa.database.Profile
+import io.nekohasekai.sfa.database.ProfileManager
+import io.nekohasekai.sfa.database.Settings
+import io.nekohasekai.sfa.database.TypedProfile
+import io.nekohasekai.sfa.utils.HTTPClient
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.util.Date
+import java.util.UUID
+
+object SubscriptionUpdater {
+    private val lock = Mutex()
+    private fun snapshot(profile: Profile) = File(profile.typed.path + ".original.json")
+    private fun read(file: File): ByteArray? = if (file.exists() || File(file.path + ".bak").exists()) AtomicFile(file).readFully() else null
+
+    private fun write(file: File, data: ByteArray?) {
+        val atomic = AtomicFile(file)
+        if (data == null) { atomic.delete(); return }
+        val stream = atomic.startWrite()
+        try {
+            stream.write(data)
+            atomic.finishWrite(stream)
+        } catch (e: Exception) {
+            atomic.failWrite(stream)
+            throw e
+        }
+    }
+
+    private fun cachedRaw(profile: Profile): String? {
+        val data = read(snapshot(profile)) ?: return null
+        val obj = Json.parseToJsonElement(data.toString(Charsets.UTF_8)).jsonObject
+        if (obj["url"]?.jsonPrimitive?.content != profile.typed.remoteURL) return null
+        return obj["raw"]?.jsonPrimitive?.content
+    }
+
+    private fun fetch(profile: Profile): String = HTTPClient().use { it.getString(profile.typed.remoteURL) }
+
+    suspend fun refresh(id: Long): Profile = lock.withLock {
+        val profile = ProfileManager.get(id) ?: error("Profile not found")
+        require(profile.typed.type == TypedProfile.Type.Remote)
+        val script = if (profile.typed.subscriptionOverrideMode == TypedProfile.OVERRIDE_CUSTOM) {
+            val file = File(profile.typed.customOverrideScriptPath)
+            require(file.isFile && file.length() <= OverrideEngine.MAX_SCRIPT) { "Invalid custom script file" }
+            file.readText()
+        } else ""
+        apply(profile, fetch(profile), profile.typed.subscriptionOverrideMode, script, false)
+    }
+
+    suspend fun configure(id: Long, mode: Int, script: String): Profile = lock.withLock {
+        val profile = ProfileManager.get(id) ?: error("Profile not found")
+        require(profile.typed.type == TypedProfile.Type.Remote)
+        require(mode in TypedProfile.OVERRIDE_NONE..TypedProfile.OVERRIDE_CUSTOM)
+        if (mode == TypedProfile.OVERRIDE_NONE && profile.typed.subscriptionOverrideMode == mode) return@withLock profile
+        // Always use a provider snapshot, never the previous transformed result.
+        val raw = cachedRaw(profile) ?: fetch(profile)
+        apply(profile, raw, mode, script, true)
+    }
+
+    private suspend fun apply(profile: Profile, raw: String, mode: Int, script: String, changing: Boolean): Profile {
+        require(raw.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_CONFIG) { "Subscription exceeds 4 MiB" }
+        require(script.toByteArray(Charsets.UTF_8).size <= OverrideEngine.MAX_SCRIPT) { "Script exceeds 256 KiB" }
+        val effective = when (mode) {
+            TypedProfile.OVERRIDE_NONE -> raw
+            TypedProfile.OVERRIDE_BUILT_IN -> OverrideEngine.builtin(raw,
+                Application.application.assets.open("subscription/star-v7.json").bufferedReader().use { it.readText() },
+                profile.name)
+            TypedProfile.OVERRIDE_CUSTOM -> OverrideEngine.custom(raw, script)
+            else -> error("Unknown override mode")
+        }
+        Libbox.checkConfig(effective)
+        val active = File(profile.typed.path)
+        val original = snapshot(profile)
+        val beforeActive = read(active)
+        val beforeRaw = read(original)
+        val bytes = effective.toByteArray(Charsets.UTF_8)
+        val changed = beforeActive?.contentEquals(bytes) != true
+        val oldScript = profile.typed.customOverrideScriptPath
+        var newScript: File? = null
+        try {
+            if (changing && mode == TypedProfile.OVERRIDE_CUSTOM) {
+                val dir = File(Application.application.filesDir, "subscription-scripts").apply { mkdirs() }
+                newScript = File(dir, "profile-" + profile.id + "-" + UUID.randomUUID() + ".json")
+                write(newScript, script.toByteArray(Charsets.UTF_8))
+                profile.typed.customOverrideScriptPath = newScript.absolutePath
+            }
+            val rawRecord = JsonObject(mapOf("url" to JsonPrimitive(profile.typed.remoteURL), "raw" to JsonPrimitive(raw)))
+            write(original, rawRecord.toString().toByteArray(Charsets.UTF_8))
+            if (changed) write(active, bytes)
+            profile.typed.subscriptionOverrideMode = mode
+            if (!changing) profile.typed.lastUpdated = Date()
+            check(ProfileManager.update(profile) == 1) { "Profile update failed" }
+        } catch (e: Exception) {
+            runCatching { write(active, beforeActive) }.onFailure { e.addSuppressed(it) }
+            runCatching { write(original, beforeRaw) }.onFailure { e.addSuppressed(it) }
+            newScript?.delete()
+            throw e
+        }
+        if (newScript != null && oldScript.isNotEmpty() && oldScript != newScript.absolutePath) {
+            val previous = File(oldScript)
+            if (previous.parentFile == newScript.parentFile) previous.delete()
+        }
+        if (changed && profile.id == Settings.selectedProfile) {
+            runCatching { Libbox.newStandaloneCommandClient().serviceReload() }
+        }
+        return profile
+    }
+}

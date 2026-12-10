@@ -1,0 +1,717 @@
+{
+  "log": {
+    "disabled": false,
+    "level": "info",
+    "output": "",
+    "timestamp": true
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "127.0.0.1:20123",
+      "external_ui": "ui",
+      "secret": "",
+      "default_mode": "规则模式",
+      "external_ui_download_url": "https://gh.ikea.cc.cd/https://github.com/Zephyruso/zashboard/archive/refs/heads/gh-pages.zip",
+      "external_ui_download_detour": "🎯 中国直连",
+      "access_control_allow_origin": [
+        "http://127.0.0.1",
+        "http://localhost",
+        "https://yacd.metacubex.one",
+        "https://d.metacubex.one",
+        "https://board.zash.run.place"
+      ]
+    },
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": true,
+      "store_dns": true
+    }
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "local",
+        "tag": "local",
+        "detour": "🎯 中国直连"
+      },
+      {
+        "type": "https",
+        "tag": "DIRECT-DNS",
+        "detour": "🎯 中国直连",
+        "server_port": 443,
+        "server": "dns.alidns.com",
+        "domain_resolver": "local"
+      },
+      {
+        "type": "https",
+        "tag": "PROXY-DNS",
+        "detour": "手动选择",
+        "server_port": 443,
+        "server": "dns.google",
+        "domain_resolver": "local"
+      },
+      {
+        "type": "fakeip",
+        "tag": "FAKEIP-DNS",
+        "inet4_range": "198.18.0.0/15",
+        "inet6_range": "fc00::/18"
+      }
+    ],
+    "rules": [
+      {
+        "clash_mode": "全局模式",
+        "server": "PROXY-DNS"
+      },
+      {
+        "clash_mode": "直连模式",
+        "server": "DIRECT-DNS"
+      },
+      {
+        "rule_set": [
+          "geosite-cn",
+          "geosite-private"
+        ],
+        "server": "DIRECT-DNS"
+      },
+      {
+        "query_type": [
+          "A",
+          "AAAA"
+        ],
+        "server": "FAKEIP-DNS"
+      }
+    ],
+    "disable_cache": false,
+    "disable_expire": false,
+    "final": "PROXY-DNS",
+    "strategy": "prefer_ipv4",
+    "cache_capacity": 4096,
+    "optimistic": true
+  },
+  "http_clients": [
+    {
+      "tag": "client-direct",
+      "detour": "🎯 中国直连"
+    }
+  ],
+  "inbounds": [
+    {
+      "tag": "tun-in",
+      "type": "tun",
+      "address": [
+        "172.19.0.0/30",
+        "fdfe:dcba:9876::0/126"
+      ],
+      "auto_route": true,
+      "strict_route": true,
+      "platform": {
+        "http_proxy": {
+          "enabled": true,
+          "server": "127.0.0.1",
+          "server_port": 2080
+        }
+      },
+      "mtu": 1400
+    },
+    {
+      "tag": "mixed-in",
+      "type": "mixed",
+      "listen": "127.0.0.1",
+      "listen_port": 2080
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "🇨🇳 全局直连"
+    },
+    {
+      "type": "block",
+      "tag": "🚫 拒绝连接"
+    },
+    {
+      "type": "urltest",
+      "tag": "🌐 全球自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "urltest",
+      "tag": "🇯🇵 日本自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "urltest",
+      "tag": "🇺🇸 美国自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "urltest",
+      "tag": "🇸🇬 新加坡自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "urltest",
+      "tag": "🇭🇰 香港自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "urltest",
+      "tag": "🇹🇼 台湾自动",
+      "outbounds": [],
+      "url": "http://www.msftconnecttest.com/connecttest.txt",
+      "interval": "3m",
+      "tolerance": 50
+    },
+    {
+      "type": "selector",
+      "tag": "手动选择",
+      "outbounds": [
+        "🌐 全球自动",
+        "🇯🇵 日本自动",
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🌐 全球自动"
+    },
+    {
+      "type": "selector",
+      "tag": "🤖 AI",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🇺🇸 美国自动"
+    },
+    {
+      "type": "selector",
+      "tag": "📲 TELEGRAM",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🐦 X",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🎥 TIKTOK",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🇸🇬 新加坡自动"
+    },
+    {
+      "type": "selector",
+      "tag": "🎵 SPOTIFY",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "📹 YOUTUBE",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🌵 LINE",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🔍 GOOGLE",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "📖 MICROSOFT",
+      "outbounds": [
+        "手动选择",
+        "🇨🇳 全局直连",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🍎 APPLE",
+      "outbounds": [
+        "🇨🇳 全局直连",
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🇨🇳 全局直连"
+    },
+    {
+      "type": "selector",
+      "tag": "🎥 NETFLIX",
+      "outbounds": [
+        "手动选择",
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇹🇼 台湾自动",
+        "🇸🇬 新加坡自动",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "手动选择"
+    },
+    {
+      "type": "selector",
+      "tag": "🎯 中国直连",
+      "outbounds": [
+        "🇨🇳 全局直连",
+        "手动选择",
+        "🌐 全球自动"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🇨🇳 全局直连"
+    },
+    {
+      "type": "selector",
+      "tag": "🔈 广告拦截",
+      "outbounds": [
+        "🚫 拒绝连接",
+        "手动选择"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🚫 拒绝连接"
+    },
+    {
+      "type": "selector",
+      "tag": "💧 泄漏拦截",
+      "outbounds": [
+        "🚫 拒绝连接",
+        "手动选择"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🚫 拒绝连接"
+    },
+    {
+      "type": "selector",
+      "tag": "🔎 HTTPDNS",
+      "outbounds": [
+        "🚫 拒绝连接",
+        "手动选择"
+      ],
+      "interrupt_exist_connections": true,
+      "default": "🚫 拒绝连接"
+    }
+  ],
+  "route": {
+    "default_domain_resolver": {
+      "server": "local",
+      "rewrite_ttl": 60,
+      "client_subnet": "1.1.1.1"
+    },
+    "default_http_client": "client-direct",
+    "auto_detect_interface": true,
+    "final": "手动选择",
+    "rules": [
+      {
+        "network": [
+          "udp"
+        ],
+        "port": [
+          443
+        ],
+        "action": "reject"
+      },
+      {
+        "action": "sniff",
+        "port": [
+          80,
+          443,
+          8080,
+          8443
+        ]
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "🎯 中国直连"
+      },
+      {
+        "clash_mode": "直连模式",
+        "outbound": "🎯 中国直连"
+      },
+      {
+        "domain": [
+          "cdn.jsdmirror.com"
+        ],
+        "outbound": "🎯 中国直连"
+      },
+      {
+        "rule_set": "geosite-category-ads-all",
+        "action": "reject"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "port": [
+              3478
+            ]
+          },
+          {
+            "network": [
+              "tcp"
+            ],
+            "port": [
+              5349
+            ]
+          },
+          {
+            "network": [
+              "udp"
+            ],
+            "port": [
+              5350,
+              5351,
+              19302
+            ]
+          },
+          {
+            "rule_set": [
+              "STUN"
+            ]
+          }
+        ],
+        "outbound": "💧 泄漏拦截"
+      },
+      {
+        "rule_set": [
+          "BlockHttpDNS"
+        ],
+        "outbound": "🔎 HTTPDNS"
+      },
+      {
+        "rule_set": [
+          "geoip-google",
+          "geosite-google",
+          "geosite-facebook",
+          "geosite-instagram",
+          "geosite-threads"
+        ],
+        "outbound": "🔍 GOOGLE"
+      },
+      {
+        "rule_set": "geosite-ai",
+        "outbound": "🤖 AI"
+      },
+      {
+        "rule_set": "geosite-youtube",
+        "outbound": "📹 YOUTUBE"
+      },
+      {
+        "rule_set": "geosite-spotify",
+        "outbound": "🎵 SPOTIFY"
+      },
+      {
+        "rule_set": "geosite-tiktok",
+        "outbound": "🎥 TIKTOK"
+      },
+      {
+        "rule_set": "geosite-line",
+        "outbound": "🌵 LINE"
+      },
+      {
+        "rule_set": "geoip-twitter",
+        "outbound": "🐦 X"
+      },
+      {
+        "rule_set": [
+          "geoip-telegram",
+          "geosite-telegram"
+        ],
+        "outbound": "📲 TELEGRAM"
+      },
+      {
+        "rule_set": [
+          "geoip-netflix",
+          "geosite-netflix"
+        ],
+        "outbound": "🎥 NETFLIX"
+      },
+      {
+        "rule_set": [
+          "geosite-microsoft"
+        ],
+        "outbound": "📖 MICROSOFT"
+      },
+      {
+        "rule_set": [
+          "geoip-apple",
+          "geosite-apple"
+        ],
+        "outbound": "🍎 APPLE"
+      },
+      {
+        "rule_set": [
+          "geoip-cn",
+          "geosite-cn",
+          "geosite-private"
+        ],
+        "outbound": "🎯 中国直连"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "geosite-private",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/private.srs"
+      },
+      {
+        "tag": "geosite-cn",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs"
+      },
+      {
+        "tag": "geosite-category-ads-all",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ads-all.srs"
+      },
+      {
+        "tag": "geosite-ai",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-!cn.srs"
+      },
+      {
+        "tag": "geosite-spotify",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/spotify.srs"
+      },
+      {
+        "tag": "geosite-youtube",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/youtube.srs"
+      },
+      {
+        "tag": "geosite-google",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/google.srs"
+      },
+      {
+        "tag": "geosite-telegram",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/telegram.srs"
+      },
+      {
+        "tag": "geosite-tiktok",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/tiktok.srs"
+      },
+      {
+        "tag": "geosite-line",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/line.srs"
+      },
+      {
+        "tag": "geosite-netflix",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/netflix.srs"
+      },
+      {
+        "tag": "geosite-apple",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/apple.srs"
+      },
+      {
+        "tag": "geosite-microsoft",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geosite/microsoft.srs"
+      },
+      {
+        "tag": "geoip-private",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/private.srs"
+      },
+      {
+        "tag": "geoip-google",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/google.srs"
+      },
+      {
+        "tag": "geoip-telegram",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/telegram.srs"
+      },
+      {
+        "tag": "geoip-netflix",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/netflix.srs"
+      },
+      {
+        "tag": "geoip-twitter",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/twitter.srs"
+      },
+      {
+        "tag": "geosite-facebook",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/facebook.srs"
+      },
+      {
+        "tag": "geosite-instagram",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/instagram.srs"
+      },
+      {
+        "tag": "geosite-threads",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/threads.srs"
+      },
+      {
+        "tag": "geoip-apple",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/apple.srs"
+      },
+      {
+        "tag": "geoip-cn",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/cn.srs"
+      },
+      {
+        "tag": "STUN",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/senshinya/singbox_ruleset/main/rule/STUN/STUN.srs"
+      },
+      {
+        "tag": "BlockHttpDNS",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://singboxnew.djjc.cc.cd/proxy/https://gh.ikea.cc.cd/raw.githubusercontent.com/senshinya/singbox_ruleset/main/rule/BlockHttpDNS/BlockHttpDNS.srs"
+      }
+    ]
+  }
+}

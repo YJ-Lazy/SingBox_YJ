@@ -801,7 +801,7 @@
     <string name="subscription_script_save">Save settings</string>
     <string name="subscription_script_status">Execution status</string>
     <string name="subscription_script_not_run">No script has run in this build.</string>
-    <string name="subscription_script_not_connected">This page currently saves the selected mode and script. Script execution is not connected yet, so subscription updates continue to use the original provider content.</string>
+    <string name="subscription_script_not_connected">Changes are validated before replacing the active configuration. Custom scripts use JSON merge patch version 1, without arbitrary code execution.</string>
     <string name="subscription_script_saved">Script settings saved</string>
     <string name="subscription_script_empty">Add or import a script before selecting Custom script B.</string>
     <string name="subscription_script_profile_not_found">The remote profile could not be found.</string>

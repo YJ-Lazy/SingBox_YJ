@@ -772,7 +772,7 @@
     <string name="subscription_script_save">保存设置</string>
     <string name="subscription_script_status">执行状态</string>
     <string name="subscription_script_not_run">当前版本尚未执行脚本。</string>
-    <string name="subscription_script_not_connected">当前页面可以保存模式选择和脚本内容，但脚本执行引擎尚未接入，因此订阅更新仍会原样使用机场返回的内容。</string>
+    <string name="subscription_script_not_connected">保存前验证配置，失败保留原配置。自定义脚本采用版本 1 的 JSON 合并补丁，不执行任意代码。</string>
     <string name="subscription_script_saved">脚本设置已保存</string>
     <string name="subscription_script_empty">选择自定义脚本 B 前，请先编写或导入脚本。</string>
     <string name="subscription_script_profile_not_found">找不到此远程订阅。</string>

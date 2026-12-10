@@ -6,13 +6,11 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
-import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
-import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.subscription.SubscriptionUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -200,7 +198,8 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update { it.copy(isSaving = true) }
 
             try {
-                // Update profile object
+                // Reload latest row to retain script mode changed on the child page.
+                val profile = ProfileManager.get(profile.id) ?: error("Profile not found")
                 profile.name = state.name
                 profile.icon = state.icon
                 profile.typed.remoteURL = state.remoteUrl
@@ -244,41 +243,14 @@ class EditProfileViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update { it.copy(isUpdating = true) }
 
             try {
-                var selectedProfileUpdated = false
-
-                // Fetch remote config
-                val content = HTTPClient().use { it.getString(profile.typed.remoteURL) }
-                Libbox.checkConfig(content)
-
-                // Check if content changed
-                val file = File(profile.typed.path)
-                if (!file.exists() || file.readText() != content) {
-                    file.writeText(content)
-                    if (profile.id == Settings.selectedProfile) {
-                        selectedProfileUpdated = true
-                    }
-                }
-
-                // Update last updated time
-                profile.typed.lastUpdated = Date()
-                ProfileManager.update(profile)
-
-                // Update UI state with success indicator
+                val updated = SubscriptionUpdater.refresh(profile.id)
                 _uiState.update {
                     it.copy(
-                        lastUpdated = profile.typed.lastUpdated,
+                        profile = updated,
+                        lastUpdated = updated.typed.lastUpdated,
                         isUpdating = false,
                         showUpdateSuccess = true,
                     )
-                }
-
-                // Reload service if needed
-                if (selectedProfileUpdated) {
-                    try {
-                        Libbox.newStandaloneCommandClient().serviceReload()
-                    } catch (e: Exception) {
-                        // Service reload errors are not critical
-                    }
                 }
             } catch (e: Exception) {
                 _uiState.update {

@@ -27,14 +27,12 @@ Remote profiles are being prepared for per-profile subscription script overrides
 Available modes:
 
 - **Keep original (default):** preserve the provider's subscription content without rewriting.
-- **Built-in script A — 星 v7:** the planned built-in rewrite template targeting sing-box `1.15.0-alpha.17`.
+- **Built-in script A — 星 v7:** the built-in rewrite template targeting sing-box `1.15.0-alpha.17`.
 - **Custom script B:** edit, import, export, and store a custom script for an individual remote profile.
 
 The selected mode and custom script source are stored per profile. Existing profiles and newly imported subscriptions default to **Keep original**; upgrading the app must not silently enable rewriting.
 
-**Implementation status:** this development branch includes the profile-specific settings page, per-profile mode preference storage, and custom script editor/import/export UI. The script execution pipeline and its sandboxed runtime are not connected yet. Until that pipeline is implemented and validated, remote subscription updates continue to use the original provider content regardless of the saved A/B selection. Do not treat selecting A or B in this development build as an active rewrite.
-
-The planned execution pipeline will validate generated configurations with the bundled libbox for sing-box `1.15.0-alpha.17`, preserve the last known-good configuration on failure, and share the same behavior between manual and scheduled subscription updates.
+**Implementation:** remote sing-box JSON refreshes share a validation and rollback pipeline. A applies the bundled node-free 星 v7 template (21 route rules, 25 rule sets), adding provider outbounds and nonempty region groups. B uses a bounded declarative JSON Merge Patch script, not JavaScript: `{"version":1,"patch":{"log":{"level":"warn"}}}`. Objects merge recursively, arrays replace, and null removes a field. Scripts cannot call Android, shell, files, network or reflection APIs. Limits: 256 KiB script, 4 MiB input/output, 64 JSON nesting levels. Script settings apply only after libbox validation succeeds. A provider snapshot is stored separately; selecting Keep original restores it. No automatic rewriting is enabled by default. Input is native sing-box JSON; Clash YAML and node-link feeds are not yet supported by this implementation. Android build and on-device behavior require verification.
 
 ## Documentation
 
