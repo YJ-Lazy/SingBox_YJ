@@ -79,7 +79,7 @@ def collect():
             for arch in (ABIS if abi == "universal" else (abi,)):
                 for name in HELPERS:
                     require(f"lib/{arch}/{name}" in apk.namelist(), f"Missing APK Root component: {arch}/{name}")
-        copy(apks[0], f"SingBox_YJ-v{version}-{abi}.apk",
+        copy(apks[0], f"YJ-Network-v{version}-{abi}.apk",
              signing_label + ("（ARM64）" if abi == "arm64-v8a" else "（全架构）"))
     copy(module, f"singbox-yj-enhance-{prop['version']}.zip", "Root 管理器安装模块；需要 Zygisk Next，安装后手动重启")
     for name in CORE_FILES:
@@ -111,13 +111,13 @@ def collect():
                 "root_backend_version": tag, "root_backend_upstream_apk_sha256": upstream_digest,
                 "source_commit": os.environ["GITHUB_SHA"],
                 "build_run_number": int(os.environ["GITHUB_RUN_NUMBER"])}
-    metadata_name = "SingBox_YJ-version-metadata.json"
+    metadata_name = "YJ-Network-version-metadata.json"
     (dest / metadata_name).write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
     descriptions[metadata_name] = "应用及组件版本信息"
     sums = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(dest.iterdir()))
     (dest / "SHA256SUMS").write_text(sums)
     descriptions["SHA256SUMS"] = "全部发布附件的 SHA-256 校验清单"
-    lines = [f"# SingBox_YJ v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
+    lines = [f"# YJ-Network v{version}", "", f"- 应用版本：{version}（versionCode {code}）",
              f"- APK 签名：{signing_label}",
              f"- DNS 增强模块：{prop['version']}（{prop['id']}）",
              f"- VPN 内核：{os.environ['CORE_VERSION']}（{os.environ['CORE_REF']}）",

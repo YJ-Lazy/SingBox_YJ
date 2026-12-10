@@ -77,7 +77,7 @@ android {
         targetSdk = 37
         versionCode = getVersionProps("VERSION_CODE").toInt()
         versionName = getVersionProps("VERSION_NAME")
-        base.archivesName.set("SingBox_YJ-${versionName}")
+        base.archivesName.set("YJ-Network-${versionName}")
     }
 
     signingConfigs {

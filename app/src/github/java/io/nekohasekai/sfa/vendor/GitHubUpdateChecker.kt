@@ -14,9 +14,11 @@ import java.io.Closeable
 
 class GitHubUpdateChecker : Closeable {
     companion object {
-        private const val RELEASES_URL = "https://api.github.com/repos/YJ-Lazy/SingBox_YJ/releases"
-        private const val WEB_REPO = "https://github.com/YJ-Lazy/SingBox_YJ"
-        private const val METADATA_FILENAME = "SingBox_YJ-version-metadata.json"
+        private const val RELEASES_URL = "https://api.github.com/repos/YJ-Lazy/YJ-Network/releases"
+        private const val WEB_REPO = "https://github.com/YJ-Lazy/YJ-Network"
+        private const val LEGACY_WEB_REPO = "https://github.com/YJ-Lazy/SingBox_YJ"
+        private const val METADATA_FILENAME = "YJ-Network-version-metadata.json"
+        private const val LEGACY_METADATA_FILENAME = "SingBox_YJ-version-metadata.json"
         private val APP_RELEASE_TAG = Regex("""v\d+\.\d+\.\d+(?:\.\d+)?""")
     }
 
@@ -46,7 +48,7 @@ class GitHubUpdateChecker : Closeable {
             val isBeta = candidate[3] > 0
             it.prerelease == isBeta && (track == UpdateTrack.BETA || !isBeta) &&
                 compareVersion(candidate, installed) > 0 &&
-                it.asset(METADATA_FILENAME) != null && it.apkAsset() != null
+                (it.asset(METADATA_FILENAME) != null || it.asset(LEGACY_METADATA_FILENAME) != null) && it.apkAsset() != null
         }.reduceOrNull { best, candidate ->
             if (compareVersion(requireNotNull(parseVersion(candidate.version)), requireNotNull(parseVersion(best.version))) > 0) {
                 candidate
@@ -55,7 +57,8 @@ class GitHubUpdateChecker : Closeable {
             }
         } ?: return null
         val apk = release.apkAsset() ?: return null
-        val metadata = downloadMetadata(release.asset(METADATA_FILENAME) ?: return null)
+        val metadataAsset = release.asset(METADATA_FILENAME) ?: release.asset(LEGACY_METADATA_FILENAME) ?: return null
+        val metadata = downloadMetadata(metadataAsset)
         if (metadata.versionName != release.version || metadata.versionCode <= BuildConfig.VERSION_CODE) {
             return null
         }
@@ -86,13 +89,22 @@ class GitHubUpdateChecker : Closeable {
 
     private fun GitHubRelease.asset(filename: String): GitHubAsset? = assets.firstOrNull {
         it.name == filename && it.size > 0 &&
-            it.browserDownloadUrl == "$WEB_REPO/releases/download/$tagName/$filename"
+            (it.browserDownloadUrl == "$WEB_REPO/releases/download/$tagName/$filename" ||
+            it.browserDownloadUrl == "$LEGACY_WEB_REPO/releases/download/$tagName/$filename")
     }
 
     private fun GitHubRelease.apkAsset(): GitHubAsset? {
-        val filename = "SingBox_YJ-$tagName"
-        val arm64Only = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
-        return (if (arm64Only) asset("$filename-arm64-v8a.apk") else null) ?: asset("$filename-universal.apk")
+        val suffixes = if (Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a") {
+            listOf("arm64-v8a", "universal")
+        } else {
+            listOf("universal")
+        }
+        for (prefix in listOf("YJ-Network-$tagName", "SingBox_YJ-$tagName")) {
+            for (suffix in suffixes) {
+                asset("$prefix-$suffix.apk")?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun downloadMetadata(asset: GitHubAsset): VersionMetadata {

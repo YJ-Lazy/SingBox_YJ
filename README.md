@@ -1,6 +1,6 @@
-# SingBox_YJ
+# YJ-Network
 
-Independent Android client fork of the upstream sing-box-for-android project. Not an official SagerNet application.
+YJ-Network is an independently maintained Android client built around the sing-box core and based on the upstream sing-box-for-android project. It is not an official SagerNet application.
 
 The upstream configuration, profiles, subscriptions, proxy groups and VPN service remain intact. Experimental Root modes use the AsteriskBOX v1.2.4 native supervisor, isolated Root CLI library, launcher and helper binaries: TUN, TPROXY, TUN2SOCKS, eBPF and BPF2SOCKS. See [Root backend documentation](docs/root-backend.md) for implementation, source and limitations.
 
@@ -18,11 +18,11 @@ Official releases are opt-in: run **Build APKs and publish official releases** o
 
 Configure repository Actions secrets `RELEASE_KEYSTORE_BASE64` (base64 of the persistent release keystore) and `RELEASE_LOCAL_PROPERTIES_BASE64` (base64 of a Java properties file containing KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS). Do not commit keys or passwords. Reuse the same signing key for subsequent updates. For explicitly authorized temporary testing releases only, dispatch with `debug_signing=true` or use the `[publish-release-debug] ` commit prefix. This builds the Release variant with Android Debug signing, skips production secrets, and labels the signing type in release metadata and notes. A temporary Debug key does not guarantee upgrade compatibility; back up profiles before changing signing certificates.
 
-A release must include both signed standalone APKs, the separately installable SingBox YJ Enhance ZIP, all five libbox AARs, the four-ABI Root backend archive, version metadata and SHA256SUMS. Notes list component versions, changes, and file purposes. The draft remains unpublished if any build, signature check, checksum, or upload fails. The published core-only release remains available for reuse; new core-only releases do not replace the latest application release.
+A release must include both signed standalone APKs, the separately installable DNS enhancement module ZIP, all five libbox AARs, the four-ABI Root backend archive, version metadata and SHA256SUMS. Notes list component versions, changes, and file purposes. The draft remains unpublished if any build, signature check, checksum, or upload fails. The published core-only release remains available for reuse; new core-only releases do not replace the latest application release.
 
 ## Subscription script overrides / 订阅脚本覆写
 
-Remote profiles are being prepared for per-profile subscription script overrides. The profile editor keeps the existing SingBox_YJ layout and adds a dedicated **Subscription scripts** page.
+Remote profiles are being prepared for per-profile subscription script overrides. The profile editor keeps the existing existing layout and adds a dedicated **Subscription scripts** page.
 
 Available modes:
 
@@ -62,5 +62,4 @@ In addition, no derivative work may use the name or imply association
 with this application without prior consent.
 ```
 
-Under the license, that forks of the app are not allowed to be listed on F-Droid or other app stores
-under the original name.
+The upstream LICENSE is retained in full, including its additional restriction on derivative works using the original application's name or implying association with it. YJ-Network uses its own product name and is not an official SagerNet application.

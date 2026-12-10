@@ -78,7 +78,8 @@ jobs:
           version_code=$((base_code + delta))
           version="$base_version"
           if [[ "$PUBLISH_RELEASE" != true ]]; then
-            stable_run="$(gh release download "v$base_version" --repo "$GITHUB_REPOSITORY" --pattern SingBox_YJ-version-metadata.json --output - 2>/dev/null | jq -er '.build_run_number | select(type == "number" and . > 0)' || true)"
+            stable_metadata="$(gh release download "v$base_version" --repo "$GITHUB_REPOSITORY" --pattern YJ-Network-version-metadata.json --output - 2>/dev/null || gh release download "v$base_version" --repo "$GITHUB_REPOSITORY" --pattern SingBox_YJ-version-metadata.json --output - 2>/dev/null || true)"
+          stable_run="$(printf '%s' "$stable_metadata" | jq -er '.build_run_number | select(type == "number" and . > 0)' || true)"
             [[ "$stable_run" =~ ^[0-9]+$ ]] || stable_run="$base_run"
             suffix=$((run > stable_run ? run - stable_run : 1))
             if [[ "$base_version" =~ ^(1\.15\.[0-9]+)\.([0-9]+)$ ]]; then
@@ -234,7 +235,7 @@ jobs:
           set -euo pipefail
           tag="$CORE_RELEASE_TAG"
           cat > core-release/notes.md <<EOF
-          Prebuilt Android libbox for SingBox_YJ.
+          Prebuilt Android libbox for YJ-Network.
 
           Upstream core: $CORE_VERSION
           Source commit: $CORE_REF
@@ -245,7 +246,7 @@ jobs:
           Upstream source: https://github.com/SagerNet/sing-box/tree/$CORE_REF
           EOF
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Core $CORE_VERSION ($LIBBOX_RECIPE)" --notes-file core-release/notes.md
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Core $CORE_VERSION ($LIBBOX_RECIPE)" --notes-file core-release/notes.md
           fi
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" core-release/*.aar core-release/SHA256SUMS --clobber
@@ -358,7 +359,7 @@ jobs:
           tag="$ROOT_CORE_TAG"
           (cd root-core-release && sha256sum root-libbox.aar build-info.json > SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SingBox_YJ Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Root TUN chain batching patch: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/scripts/patch-root-tun.py . Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "YJ-Network Root CLI core ($ROOT_CORE_RECIPE)" --notes "Independent Root core, with Clash API. AndroidLibBoxLite source: https://github.com/Asterisk4Magisk/AndroidLibBoxLite/tree/$ROOT_CORE_REF ; build_tags.txt adds with_clash_api. Root TUN chain batching patch: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/scripts/patch-root-tun.py . Go $GO_VERSION; NDK $ROOT_CORE_NDK. Not an app update."
           fi
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" root-core-release/root-libbox.aar root-core-release/build-info.json root-core-release/SHA256SUMS --clobber
@@ -514,8 +515,8 @@ jobs:
           arm64=(app/build/outputs/apk/other/debug/*arm64-v8a*.apk)
           universal=(app/build/outputs/apk/other/debug/*universal*.apk)
           [[ ${#arm64[@]} -eq 1 && ${#universal[@]} -eq 1 ]]
-          cp "${arm64[0]}" "dist-apk/SingBox_YJ-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
-          cp "${universal[0]}" "dist-apk/SingBox_YJ-debug-universal-${GITHUB_RUN_NUMBER}.apk"
+          cp "${arm64[0]}" "dist-apk/YJ-Network-debug-arm64-v8a-${GITHUB_RUN_NUMBER}.apk"
+          cp "${universal[0]}" "dist-apk/YJ-Network-debug-universal-${GITHUB_RUN_NUMBER}.apk"
       - name: Upload arm64-v8a APK (without ZIP)
         if: env.PUBLISH_RELEASE != 'true'
         uses: actions/upload-artifact@v7
@@ -600,7 +601,7 @@ jobs:
           tag="$APP_RELEASE_TAG"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --draft --title "SingBox_YJ $tag" --notes-file release-notes.md
+              --draft --title "YJ-Network $tag" --notes-file release-notes.md
           fi
           test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true
           # Refuse to reuse a draft pointing to a different commit.
