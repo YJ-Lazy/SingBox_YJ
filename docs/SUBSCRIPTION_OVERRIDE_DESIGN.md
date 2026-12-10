@@ -4,60 +4,87 @@ Target: SingBox_YJ, sing-box 1.15.0-alpha.17
 
 ## Product decision
 
-- Built-in override (A) is enabled by default.
-- Custom override (B) is opt-in per profile.
-- A and B are mutually exclusive for a single update; never execute both.
-- The original downloaded subscription is retained separately from the effective generated configuration.
-- A failed parse, script execution, or libbox validation must leave the last known-good effective configuration untouched.
-- After a successful replacement of the selected profile, request a service reload using the existing Libbox command client.
+Each remote profile has an independent override mode with three choices:
+
+| Mode | Behavior | Default |
+| --- | --- | --- |
+| Keep original | Use the subscription exactly as returned by the provider. Do not run a rewrite script or normalize/re-serialize the content. | Yes |
+| Built-in script A | Run the bundled 星 v7 transformation script. | No |
+| Custom script B | Run the script selected/imported/written by the user. | No |
+
+The default is **Keep original / override disabled**. A is bundled and available, but it must never run automatically on a newly imported profile. B is optional and user-selected. A and B are mutually exclusive; there is no chained A-then-B execution unless a future product decision explicitly adds that behavior.
+
+## Required behavior
+
+- Override mode is stored per remote profile, not as a global default that unexpectedly changes every subscription.
+- New and existing profiles default to Keep original. Existing subscriptions must not be silently rewritten after upgrading the app.
+- In Keep original mode, pass through the provider response unchanged. Do not parse and serialize it merely for formatting, and do not inject 星 v7 rules, DNS, route, groups, or other template content.
+- In A mode, run only the bundled 星 v7 script.
+- In B mode, run only the selected custom script.
+- Preserve the exact latest raw provider response separately from the effective configuration. This is required so switching from A/B back to Keep original restores the provider's unmodified content rather than leaving the previously rewritten file active.
+- A failed fetch, parse, script execution, or libbox validation must not replace either the last known-good effective configuration or the last valid raw snapshot.
+- Apply changes transactionally: write temporary files, validate the candidate, then atomically replace the relevant files and update metadata.
+- After a successful update of the selected profile, request a service reload through the existing Libbox command client. Do not reload after a failed update.
 
 ## Update pipeline
 
-1. Fetch remote subscription bytes.
-2. Preserve the raw source snapshot.
-3. Normalize/parse the source into a structured representation.
-4. Select exactly one override mode.
-5. Apply the built-in 星 v7 template or the user's custom script.
-6. Validate the final JSON with `Libbox.checkConfig` (the bundled libbox version must match the app's target core).
-7. Atomically write the effective config (temporary file + rename).
-8. Update profile metadata and reload the service if the selected profile changed.
+1. Fetch the provider response.
+2. Save it as a candidate raw snapshot; do not mutate it.
+3. Resolve the profile's override mode:
+   - Keep original: candidate effective config is the exact raw response.
+   - Built-in A: pass the raw response to the bundled 星 v7 script.
+   - Custom B: pass the raw response to the user's selected custom script.
+4. Validate the candidate effective configuration with the bundled Libbox.checkConfig implementation compatible with sing-box 1.15.0-alpha.17.
+5. Only after validation succeeds, atomically commit the raw snapshot and effective configuration, then update timestamps/metadata.
+6. Reload the running service only if the selected profile's effective configuration changed.
+
+Manual refresh and scheduled auto-update must use this same pipeline. Do not maintain separate transformation logic in the two update paths.
 
 ## Mode model
 
-```kotlin
-enum class SubscriptionOverrideMode {
-    BUILT_IN,
-    CUSTOM,
-}
-```
+    enum class SubscriptionOverrideMode {
+        NONE,       // Default: preserve provider response
+        BUILT_IN,   // Bundled 星 v7 script A
+        CUSTOM,     // User-selected script B
+    }
 
-The default must be `BUILT_IN`. Custom mode must not silently fall back to built-in mode after a script error: report the error and preserve the previous valid configuration. The user can explicitly switch back to built-in mode.
+For existing database rows, a missing/unset mode must resolve to NONE. Database migration must not opt users into rewriting.
 
 ## Custom script contract
 
-Do not execute arbitrary scripts inside the app process without an isolated runtime and explicit resource limits. The implementation must define:
+Do not execute arbitrary scripts inside the Android app process without an isolated runtime and explicit resource limits. The implementation must define:
 - Runtime and supported language/version.
-- Input/output contract (raw subscription, parsed nodes, final sing-box JSON).
+- Input/output contract (raw provider response and complete candidate sing-box JSON, or a typed transformation result).
 - Execution timeout and memory/output limits.
 - No filesystem, network, reflection, or Android API access by default.
 - A script API version so future app updates can migrate scripts safely.
-- Import/export and per-profile script storage.
+- Per-profile script selection plus script import/export and editing.
 
-The script must return a complete candidate configuration or a typed transformation result. The app validates the result with libbox before replacing the active configuration.
+A script failure must be visible to the user. Do not silently fall back to A or NONE, because that would conceal a broken custom script and change the user's chosen behavior. Preserve the previous valid effective configuration until the user changes the mode or fixes the script.
 
-## Built-in 星 v7 contract
+## Built-in 星 v7 script A contract
 
-The actual v7 template asset must be checked into the repository and versioned. It must target sing-box 1.15.0-alpha.17 and preserve the approved DNS, TUN, route, rule-set, selector, and URLTest structure. Node and group tags must be validated for uniqueness and reference integrity. Do not synthesize or silently omit template rule sets when the source asset is unavailable.
+The approved 星 v7 template/script asset must be checked into the repository and versioned. It must target sing-box 1.15.0-alpha.17 and preserve the approved DNS, TUN, route, rule-set, selector, and URLTest structure. Node and group tags must be unique and all references must resolve. Do not synthesize or silently omit template rule sets when the approved source asset is unavailable.
+
+## User interface
+
+In each remote profile's settings, provide a clear override selector:
+- 保留原订阅（默认）
+- 内置脚本 A（星 v7）
+- 自定义脚本 B
+
+When CUSTOM is selected, show the custom script selector/editor and import/export actions. When NONE is selected, hide or disable script controls. Clearly show the active mode on the profile details screen so users can tell whether a subscription is being rewritten.
 
 ## Rollout
 
-1. Add mode/settings model and profile-level UI.
-2. Add a versioned, tested built-in template transformer.
-3. Add isolated custom script runtime and editor/import/export.
-4. Integrate the pipeline into manual and scheduled remote-profile updates.
-5. Add unit tests for idempotence, duplicate tags, missing group references, script failures, rollback, and selected-profile reload.
-6. Build all supported Android flavors and verify with sing-box 1.15.0-alpha.17.
+1. Add per-profile mode storage with migration/default = NONE.
+2. Add profile-level UI for NONE/A/B.
+3. Add and test the versioned 星 v7 built-in transformer.
+4. Add isolated custom script runtime and editor/import/export.
+5. Route manual and scheduled remote-profile updates through one transactional pipeline.
+6. Add tests for pass-through byte preservation, no automatic rewrite on import/upgrade, mode switching back to raw, idempotence, duplicate tags, missing group references, script failures, rollback, and selected-profile reload.
+7. Build supported Android flavors and verify with sing-box 1.15.0-alpha.17.
 
 ## Current repository observations
 
-The existing remote update paths fetch content, call `Libbox.checkConfig`, and write directly to the profile path. Both scheduled and manual update paths must be routed through one shared pipeline to avoid inconsistent behavior. The current repository does not yet contain the approved 星 v7 template asset or a sandboxed custom-script runtime; those are prerequisites for enabling the corresponding transformations safely.
+The existing remote update paths fetch content, call Libbox.checkConfig, and write directly to the profile path. Both scheduled and manual update paths must be routed through one shared pipeline. The current repository does not yet contain the approved 星 v7 script asset or a sandboxed custom-script runtime; these are prerequisites for enabling A and B safely. The current profile model also needs a persisted per-profile override mode and a raw-source snapshot path.
