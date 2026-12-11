@@ -28,6 +28,7 @@ internal class RootDaemonSession(
     private val protocolVersion = 2
     @Volatile private var startupResult = ""
     @Volatile private var startupDiagnostic = ""
+    @Volatile private var lastFailure = ""
     private var outputReader: Thread? = null
     private var errorReader: Thread? = null
 
@@ -69,10 +70,11 @@ internal class RootDaemonSession(
         // Give both pipes a bounded chance to deliver the terminal diagnostic.
         outputReader?.join(500)
         errorReader?.join(500)
-        val detail = listOf(startupResult, startupDiagnostic).filter { it.isNotBlank() }
+        val logHint = runCatching { RootDiagnostics.failureHint(config.parentFile) }.getOrDefault("")
+        val detail = listOf(startupResult, startupDiagnostic, lastFailure, logHint).filter { it.isNotBlank() }
             .distinct().joinToString(" / ")
         return "failed: Root supervisor exited (" + child.exitValue() + ")" +
-            (if (detail.isNotEmpty()) " / $detail" else "") + "; see private Root logs"
+            (if (detail.isNotEmpty()) " / $detail" else "") + "; see Settings > Service > Root diagnostics"
     }
     private val phases = setOf("validating", "acquiring", "starting", "applying-rules",
         "running", "stopping", "stopped", "failed", "paused")
@@ -216,8 +218,14 @@ internal class RootDaemonSession(
         }
         val phase = token(snapshot.opt("phase"))
         check(phase != null && phase in phases) { "Root status response contains an invalid phase" }
-        return if (phase == "failed") "failed: " + failureDetail(snapshot) else phase
+        return if (phase == "failed") {
+            lastFailure = failureDetail(snapshot)
+            "failed: " + lastFailure
+        } else phase
     }
+
+    // A timed-out close must not release ownership while its process is alive.
+    fun canReplace(): Boolean = closed.get() && synchronized(lock) { process?.hasExited() != false }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -241,13 +249,14 @@ internal class RootDaemonSession(
                         child.destroy()
                         if (!child.waitForExit(15_000)) {
                             Log.e("RootBackend", "Owned supervisor did not exit after SIGTERM; refusing unsafe SIGKILL")
+                            throw IllegalStateException("Root supervisor still stopping; another start is blocked")
                         }
                     }
                 }
             }
         } finally {
             runCatching { owner.unlinkToDeath(this, 0) }
-            onClosed(this)
+            if (canReplace()) onClosed(this)
         }
     }
 

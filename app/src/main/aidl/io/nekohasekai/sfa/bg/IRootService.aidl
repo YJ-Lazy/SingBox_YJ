@@ -31,4 +31,5 @@ interface IRootService {
 
     IAutoRedirectSession startAutoRedirect(in byte[] options, IAutoRedirectHandler handler) = 9;
     IRootDaemonSession startRootBackend(String configPath, IBinder owner, boolean monitor) = 10;
+    String getRootDiagnostics() = 11;
 }

@@ -121,6 +121,10 @@ object DebugInfoExporter {
 
     private fun addLogEntries(zip: ZipOutputStream, warnings: MutableList<String>, context: Context): Int {
         var count = 0
+        runCatching { RootDiagnostics.collect(context) }.onSuccess {
+            addTextEntry(zip, "logs/root_diagnostics.txt", it)
+            count++
+        }.onFailure { warnings.add("Root diagnostics unavailable") }
         if (streamCommandToZip(zip, "logs/logcat.txt", warnings, listOf("logcat", "-d", "-b", "all")) != null) count++
         if (streamCommandToZip(zip, "logs/dmesg.txt", warnings, listOf("dmesg")) != null) count++
         val serviceLogsResult = HookErrorClient.query(context)

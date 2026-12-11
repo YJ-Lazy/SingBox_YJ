@@ -198,6 +198,8 @@ class RootServer : RootService() {
             return RootShellSession(session)
         }
 
+        override fun getRootDiagnostics(): String = RootDiagnostics.collect(this@RootServer)
+
         override fun startRootBackend(configPath: String?, owner: IBinder?, monitor: Boolean): IRootDaemonSession {
             try {
                 check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { "Root modes require Android 8 or newer" }
@@ -210,7 +212,8 @@ class RootServer : RootService() {
                 check(daemon.isFile && daemon.canExecute()) { "Root backend executable unavailable" }
                 return synchronized(rootBackendLock) {
                     check(!rootBackendDestroyed)
-                    check(rootBackend == null) { "Root backend is already active" }
+                    if (rootBackend?.canReplace() == true) rootBackend = null
+                    check(rootBackend == null) { "Previous Root supervisor is still active or stopping; retry after it exits" }
                     val session = RootDaemonSession(daemon, config, requireNotNull(owner)) { closed ->
                         synchronized(rootBackendLock) {
                             if (rootBackend === closed) rootBackend = null

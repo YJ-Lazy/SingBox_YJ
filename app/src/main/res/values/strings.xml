@@ -817,4 +817,11 @@
 
     <string name="subscription_script_execution_success">Last execution: %1$s · Success</string>
     <string name="subscription_script_execution_failed">Last execution: %1$s · Failed; previous valid configuration retained</string>
+    <string name="yj_root_diagnostics">Root diagnostics</string>
+    <string name="yj_root_diagnostics_help">View, copy or share recent Root lifecycle events and classified supervisor/core errors. Raw profiles and log messages are not included.</string>
+    <string name="yj_root_diagnostics_open">View diagnostics</string>
+    <string name="yj_root_diagnostics_loading">Reading diagnostics…</string>
+    <string name="yj_root_diagnostics_unavailable">Root diagnostics unavailable. Check Root permission and try again.</string>
+    <string name="yj_root_diagnostics_copy">Copy</string>
+    <string name="yj_root_diagnostics_share">Share</string>
 </resources>

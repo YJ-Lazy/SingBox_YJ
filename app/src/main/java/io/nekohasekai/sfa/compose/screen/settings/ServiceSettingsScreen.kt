@@ -260,6 +260,7 @@ fun ServiceSettingsScreen(
             )
         }
 
+        RootDiagnosticsPanel()
         RootExtraSettings(rootMode, serviceStatus)
 
         // VPN Section

@@ -91,10 +91,20 @@ class RootDaemonService : Service() {
      * Treat connection-refused during that window as transient; immediately
      * closing the supervisor here would kill the in-flight iptables command.
      */
-    private suspend fun awaitRootCoreApi(target: io.nekohasekai.sfa.database.RemoteServer) {
+    private suspend fun awaitRootCoreApi(target: io.nekohasekai.sfa.database.RemoteServer, session: IRootDaemonSession): Boolean {
         var lastError: Exception? = null
+        var lastStatusCheck = 0L
         val ready = withTimeoutOrNull(60_000) {
             while (true) {
+                if (stopRequested.get()) return@withTimeoutOrNull false
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (lastStatusCheck == 0L || now - lastStatusCheck >= 1000L) {
+                    val phase = withContext(Dispatchers.IO) { session.status.orEmpty() }
+                    if (phase.startsWith("failed") || phase == "stopped") {
+                        throw IOException("Root supervisor ended while waiting for core API: " + phase)
+                    }
+                    lastStatusCheck = now
+                }
                 val connected = try {
                     withContext(Dispatchers.IO) {
                         val client = Libbox.newStandaloneRemoteCommandClient(CommandTarget.libboxOptions(target))
@@ -115,10 +125,12 @@ class RootDaemonService : Service() {
             }
             false
         } ?: false
+        if (stopRequested.get()) return false
         if (!ready) {
             val detail = lastError?.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
             throw IOException("Root core API did not become ready within 60 seconds$detail", lastError)
         }
+        return true
     }
 
     private fun requestStop() {
@@ -131,6 +143,7 @@ class RootDaemonService : Service() {
 
     private suspend fun runBackend(boot: Boolean, requestedMonitor: Boolean) {
         var session: IRootDaemonSession? = null
+        var diagnosticsDir: File? = null
         var targetSet = false
         var failure: String? = null
         var stage = "prepare configuration"
@@ -155,11 +168,14 @@ class RootDaemonService : Service() {
                     if (request != null) RootExtraActions.requireOwnEnhancement(this@RootDaemonService)
                 }
             }
+            diagnosticsDir = prepared.daemonConfig.parentFile
+            withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "prepared") }
             if (stopRequested.get()) return
             val scheduled = Settings.rootScheduleEnabled
             val monitor = requestedMonitor || (boot && scheduled)
             check(!monitor || scheduled) { "Enable scheduled control before entering standby" }
             stage = "start Root supervisor"
+            withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "supervisor_start") }
             session = withContext(Dispatchers.IO) {
                 RootClient.bindService().startRootBackend(prepared.daemonConfig.absolutePath, owner, monitor)
             }
@@ -175,11 +191,14 @@ class RootDaemonService : Service() {
                 }
                 check(!current.isNullOrBlank() && current != "null") { "Root supervisor returned an empty status" }
                 if (current != last) {
+                    withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "phase_" + current) }
                     if (current == "running" || current == "paused" || (current == "stopped" && scheduled)) {
                         if (current == "running") {
                             if (!targetSet) {
                                 stage = "connect Root core API"
-                                awaitRootCoreApi(prepared.target)
+                                withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "core_api_wait") }
+                                if (!awaitRootCoreApi(prepared.target, active) || stopRequested.get()) break
+                                withContext(Dispatchers.IO) { RootDiagnostics.record(diagnosticsDir, "core_api_ready") }
                                 CommandTarget.setRootServer(prepared.target)
                                 targetSet = true
                                 stage = "read Root supervisor status"
@@ -220,12 +239,24 @@ class RootDaemonService : Service() {
         } finally {
             withContext(NonCancellable) {
                 status.value = Status.Stopping
+                withContext(Dispatchers.IO) {
+                    if (failure != null) RootDiagnostics.record(diagnosticsDir, "service_failed")
+                    if (stopRequested.get()) RootDiagnostics.record(diagnosticsDir, "stop_requested")
+                    RootDiagnostics.record(diagnosticsDir, "shutdown_begin")
+                }
                 runCatching { notification.close() }
                 if (targetSet) withContext(Dispatchers.IO) { runCatching { CommandTarget.setRootServer(null) } }
                 val owned = session
                 if (owned != null) {
                     withContext(Dispatchers.IO) {
-                        runCatching { owned.close() }.onFailure { Log.e("RootBackend", "Root cleanup failed", it) }
+                        runCatching { owned.close() }
+                            .onSuccess { RootDiagnostics.record(diagnosticsDir, "supervisor_exited") }
+                            .onFailure {
+                                RootDiagnostics.record(diagnosticsDir, "shutdown_incomplete")
+                                Log.e("RootBackend", "Root cleanup failed", it)
+                                val cleanupError = "Root shutdown incomplete; see Settings > Service > Root diagnostics"
+                                failure = failure?.let { message -> "$message / $cleanupError" } ?: cleanupError
+                            }
                     }
                 }
                 Settings.startedByUser = false

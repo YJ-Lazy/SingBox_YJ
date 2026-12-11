@@ -788,4 +788,11 @@
 
     <string name="subscription_script_execution_success">最近执行：%1$s · 成功</string>
     <string name="subscription_script_execution_failed">最近执行：%1$s · 失败；保留上次有效配置</string>
+    <string name="yj_root_diagnostics">Root 诊断日志</string>
+    <string name="yj_root_diagnostics_help">查看、复制或分享近期 Root 会话、守护进程及核心错误分类。不包含原始配置或日志中的敏感内容。</string>
+    <string name="yj_root_diagnostics_open">查看诊断日志</string>
+    <string name="yj_root_diagnostics_loading">正在读取诊断日志…</string>
+    <string name="yj_root_diagnostics_unavailable">无法读取 Root 诊断日志，请检查 Root 权限后重试。</string>
+    <string name="yj_root_diagnostics_copy">复制</string>
+    <string name="yj_root_diagnostics_share">分享</string>
 </resources>
