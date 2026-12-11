@@ -797,7 +797,7 @@
     <string name="subscription_override_keep_original">Keep original subscription</string>
     <string name="subscription_override_keep_original_desc">Use the provider response without rewriting. This is the default.</string>
     <string name="subscription_override_builtin">Built-in script A · 星 v7</string>
-    <string name="subscription_override_builtin_desc">The 星 v7 template for sing-box 1.15.0-alpha.17.</string>
+    <string name="subscription_override_builtin_desc">The 星 v7 template for sing-box 1.15.0-alpha.18.</string>
     <string name="subscription_override_custom">Custom script B</string>
     <string name="subscription_override_custom_desc">Edit or import a script for this subscription.</string>
     <string name="subscription_script_editor">Script source</string>

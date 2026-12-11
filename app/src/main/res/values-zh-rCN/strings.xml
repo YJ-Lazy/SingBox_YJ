@@ -768,7 +768,7 @@
     <string name="subscription_override_keep_original">保留原订阅</string>
     <string name="subscription_override_keep_original_desc">原样使用机场返回的配置，不执行任何覆写。默认选项。</string>
     <string name="subscription_override_builtin">内置脚本 A · 星 v7</string>
-    <string name="subscription_override_builtin_desc">使用面向 sing-box 1.15.0-alpha.17 的星 v7 模板。</string>
+    <string name="subscription_override_builtin_desc">使用面向 sing-box 1.15.0-alpha.18 的星 v7 模板。</string>
     <string name="subscription_override_custom">自定义脚本 B</string>
     <string name="subscription_override_custom_desc">为此订阅编辑或导入自定义脚本。</string>
     <string name="subscription_script_editor">脚本内容</string>

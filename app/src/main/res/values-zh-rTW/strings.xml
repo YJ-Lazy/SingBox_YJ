@@ -739,7 +739,7 @@
     <string name="subscription_override_keep_original">保留原始訂閱</string>
     <string name="subscription_override_keep_original_desc">原樣使用服務商傳回的設定，不執行覆寫。預設選項。</string>
     <string name="subscription_override_builtin">內建指令碼 A · 星 v7</string>
-    <string name="subscription_override_builtin_desc">使用適用於 sing-box 1.15.0-alpha.17 的星 v7 範本。</string>
+    <string name="subscription_override_builtin_desc">使用適用於 sing-box 1.15.0-alpha.18 的星 v7 範本。</string>
     <string name="subscription_override_custom">自訂指令碼 B</string>
     <string name="subscription_override_custom_desc">為此訂閱編輯或匯入自訂指令碼。</string>
     <string name="subscription_script_editor">指令碼內容</string>

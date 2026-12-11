@@ -46,6 +46,7 @@ object RootClient {
     private val connectionMutex = Mutex()
 
     suspend fun checkRootAvailable(): Boolean {
+        Shell.getCachedShell()?.close()
         val available = withTimeoutOrNull(15_000) {
             suspendCancellableCoroutine<Boolean> { continuation ->
                 Shell.getShell { shell ->
