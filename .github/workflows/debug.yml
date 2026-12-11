@@ -45,8 +45,8 @@ concurrency:
 env:
   PUBLISH_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && (startsWith(github.event.head_commit.message, '[publish-release] ') || startsWith(github.event.head_commit.message, '[publish-release-debug] '))) }}
   SYJ_RELEASE_DEBUG_SIGNING: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.debug_signing) || (github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, '[publish-release-debug] ')) }}
-  CORE_VERSION: v1.15.0-alpha.17
-  CORE_REF: fcb5e9cd7eff1c0db45843c2e446783df2f7683e
+  CORE_VERSION: v1.15.0-alpha.18
+  CORE_REF: d23e153a336c860df9c918ee823b22ce1f94bc38
   GO_VERSION: '1.27.4'
   NDK_VERSION: r28
   LIBBOX_RECIPE: api24-v1
