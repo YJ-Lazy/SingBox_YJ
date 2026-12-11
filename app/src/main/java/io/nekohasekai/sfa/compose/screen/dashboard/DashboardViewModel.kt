@@ -63,6 +63,9 @@ data class DashboardUiState(
     val showProfilePickerSheet: Boolean = false,
     val updatingProfileId: Long? = null,
     val updatedProfileId: Long? = null,
+    val updateErrorProfileId: Long? = null,
+    val updateErrorMessage: String? = null,
+    val rewritingProfileId: Long? = null,
     // Status
     val memory: String = "",
     val goroutines: String = "",
@@ -346,7 +349,13 @@ class DashboardViewModel :
         viewModelScope.launch(Dispatchers.IO) {
             // Set updating state
             withContext(Dispatchers.Main) {
-                updateState { copy(updatingProfileId = profile.id) }
+                updateState {
+                    copy(
+                        updatingProfileId = profile.id,
+                        updateErrorProfileId = null,
+                        updateErrorMessage = null,
+                    )
+                }
             }
 
             try {
@@ -368,10 +377,66 @@ class DashboardViewModel :
                     updateState { copy(updatedProfileId = null) }
                 }
             } catch (e: Exception) {
-                sendErrorMessage(Application.application.getString(R.string.failed_update_profile, e.message))
-                // Clear updating state on error
                 withContext(Dispatchers.Main) {
-                    updateState { copy(updatingProfileId = null) }
+                    if (e is SubscriptionValidationException) {
+                        updateState {
+                            copy(
+                                updatingProfileId = null,
+                                updateErrorProfileId = profile.id,
+                                updateErrorMessage = Application.application.getString(
+                                    R.string.failed_update_profile,
+                                    e.message,
+                                ),
+                            )
+                        }
+                    } else {
+                        updateState { copy(updatingProfileId = null) }
+                        sendErrorMessage(Application.application.getString(R.string.failed_update_profile, e.message))
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateError() {
+        if (currentState.rewritingProfileId != null) return
+        updateState { copy(updateErrorProfileId = null, updateErrorMessage = null) }
+    }
+
+    fun rewriteProfileWithBuiltin(profileId: Long) {
+        if (currentState.rewritingProfileId != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) {
+                updateState { copy(rewritingProfileId = profileId) }
+            }
+            try {
+                SubscriptionUpdater.rewriteWithBuiltin(profileId)
+                loadProfiles()
+                withContext(Dispatchers.Main) {
+                    updateState {
+                        copy(
+                            rewritingProfileId = null,
+                            updateErrorProfileId = null,
+                            updateErrorMessage = null,
+                            updatedProfileId = profileId,
+                        )
+                    }
+                }
+                delay(1500)
+                withContext(Dispatchers.Main) {
+                    updateState { copy(updatedProfileId = null) }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    updateState {
+                        copy(
+                            rewritingProfileId = null,
+                            updateErrorMessage = Application.application.getString(
+                                R.string.subscription_rewrite_failed,
+                                e.message ?: e.toString(),
+                            ),
+                        )
+                    }
                 }
             }
         }

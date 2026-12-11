@@ -143,6 +143,8 @@
     <string name="profile_source">源</string>
     <string name="profile_import_file">导入文件</string>
     <string name="subscription_rewrite">拉取并复写</string>
+    <string name="subscription_rewrite_action">复写</string>
+    <string name="subscription_rewrite_fallback_hint">将重新拉取最新订阅并强制使用内置脚本 A · 星 v7。成功后，该订阅的后续更新也会使用此复写模式。</string>
     <string name="subscription_rewrite_again">重新拉取并复写</string>
     <string name="subscription_rewrite_success">复写成功。创建后将使用内置脚本 A · 星 v7，后续更新也会自动复写。</string>
     <string name="subscription_rewrite_failed">拉取或复写失败：%1$s</string>

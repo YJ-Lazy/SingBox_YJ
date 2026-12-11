@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -105,6 +107,50 @@ fun DashboardScreen(
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // Offer the built-in rewrite only for sing-box configuration validation failures.
+    val updateErrorProfileId = uiState.updateErrorProfileId
+    if (updateErrorProfileId != null && uiState.updateErrorMessage != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissUpdateError,
+            title = { Text(stringResource(R.string.error_title)) },
+            text = {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(uiState.updateErrorMessage.orEmpty())
+                    Text(
+                        text = stringResource(R.string.subscription_rewrite_fallback_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.rewriteProfileWithBuiltin(updateErrorProfileId) },
+                    enabled = uiState.rewritingProfileId == null,
+                ) {
+                    if (uiState.rewritingProfileId == updateErrorProfileId) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(stringResource(R.string.subscription_rewrite_action))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissUpdateError,
+                    enabled = uiState.rewritingProfileId == null,
+                ) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+        )
+    }
 
     // Show dashboard settings bottom sheet
     if (uiState.showCardSettingsDialog) {

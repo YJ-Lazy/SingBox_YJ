@@ -145,6 +145,8 @@
     <string name="profile_url" translatable="false">URL</string>
     <string name="profile_import_file">Import File</string>
     <string name="subscription_rewrite">Fetch &amp; rewrite</string>
+    <string name="subscription_rewrite_action">Rewrite</string>
+    <string name="subscription_rewrite_fallback_hint">This fetches the latest subscription and applies built-in script A · 星 v7. If successful, future updates will use this rewrite mode.</string>
     <string name="subscription_rewrite_again">Fetch &amp; rewrite again</string>
     <string name="subscription_rewrite_success">Rewrite successful. The profile will use built-in script A · 星 v7, including on future updates.</string>
     <string name="subscription_rewrite_failed">Fetch or rewrite failed: %1$s</string>

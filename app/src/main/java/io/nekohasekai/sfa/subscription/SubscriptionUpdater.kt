@@ -22,6 +22,9 @@ import java.io.File
 import java.util.Date
 import java.util.UUID
 
+class SubscriptionValidationException(cause: Exception) :
+    Exception(cause.message ?: "Invalid sing-box configuration", cause)
+
 object SubscriptionUpdater {
     private val lock = Mutex()
     private fun snapshot(profile: Profile) = File(profile.typed.path + ".original.json")
@@ -123,6 +126,18 @@ object SubscriptionUpdater {
         }
     }
 
+    /**
+     * Retry a failed subscription with the built-in 星 v7 rewrite using a fresh provider response.
+     * This intentionally switches the profile's future update mode to the built-in rewrite.
+     */
+    suspend fun rewriteWithBuiltin(id: Long): Profile = lock.withLock {
+        val profile = ProfileManager.get(id) ?: error("Profile not found")
+        require(profile.typed.type == TypedProfile.Type.Remote)
+        tracked(profile) {
+            apply(profile, fetch(profile), TypedProfile.OVERRIDE_BUILT_IN, "", false)
+        }
+    }
+
     suspend fun configure(id: Long, mode: Int, script: String): Profile = lock.withLock {
         val profile = ProfileManager.get(id) ?: error("Profile not found")
         require(profile.typed.type == TypedProfile.Type.Remote)
@@ -146,7 +161,11 @@ object SubscriptionUpdater {
             TypedProfile.OVERRIDE_CUSTOM -> OverrideEngine.custom(raw, script)
             else -> error("Unknown override mode")
         }
-        Libbox.checkConfig(effective)
+        try {
+            Libbox.checkConfig(effective)
+        } catch (e: Exception) {
+            throw SubscriptionValidationException(e)
+        }
         val active = File(profile.typed.path)
         val original = snapshot(profile)
         val beforeActive = read(active)
